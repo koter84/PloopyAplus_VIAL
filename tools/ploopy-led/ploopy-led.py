@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Control the Ploopy A+ LEDs from your computer (Linux).
+
+Talks to the A+ over its raw HID interface, so it needs the Vial firmware from
+this repository (the stock firmware ignores these commands). No dependencies
+beyond Python 3 (and loginctl for watch-lock). The hidraw device must be
+writable by you, which it already is if Vial works in your browser.
+
+Colours: a name (red, orange, yellow, green, cyan, blue, purple, magenta,
+pink, white, ...), #rrggbb, or hue,sat on QMK's 0-255 scale (e.g. 170,255).
+Brightness always comes from the A+'s own brightness setting.
+
+Examples:
+  ploopy-led color blue                  right-handed layer colour, saved
+  ploopy-led color '#ff8800' --slot control
+  ploopy-led override red                status light: red until 'override off'
+  ploopy-led override off
+  ploopy-led blink yellow -n 3           blink 3 times, then back to normal
+  ploopy-led blink red -n 0              blink until the A+ is used (or 'stop')
+  ploopy-led stop
+  ploopy-led off | on                    same as the screen lock does
+  ploopy-led status
+  ploopy-led watch-lock                  LEDs off while the session is locked
+"""
+
+import argparse
+import colorsys
+import glob
+import os
+import select
+import subprocess
+import sys
+import time
+
+VENDOR_ID = 0x5043
+PRODUCT_ID = 0x81DB
+RAW_USAGE_PAGE = bytes([0x06, 0x60, 0xFF])  # Usage Page (0xFF60), QMK raw HID.
+REPORT_SIZE = 32
+
+CMD = 0x50
+SUB_LOCK = 0x01
+SUB_GET = 0x02
+SUB_COLOUR = 0x03
+SUB_OVERRIDE = 0x04
+SUB_BLINK = 0x05
+SUB_BLINK_STOP = 0x06
+
+SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "current": 0xFF}
+
+# Hue/saturation on QMK's 0-255 scale (as QMK's HSV_* colours).
+COLOURS = {
+    "red": (0, 255), "coral": (11, 176), "orange": (21, 255), "gold": (36, 255),
+    "yellow": (43, 255), "chartreuse": (64, 255), "green": (85, 255),
+    "springgreen": (106, 255), "turquoise": (123, 90), "teal": (128, 255),
+    "cyan": (128, 255), "azure": (132, 102), "blue": (170, 255),
+    "purple": (191, 255), "magenta": (213, 255), "pink": (234, 128),
+    "white": (0, 0),
+}
+
+POLL_SECONDS = 1.0
+
+
+class Unsupported(Exception):
+    pass
+
+
+def parse_colour(text):
+    t = text.strip().lower()
+    if t in COLOURS:
+        return COLOURS[t]
+    if t.startswith("#") and len(t) == 7:
+        r, g, b = (int(t[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        h, s, _ = colorsys.rgb_to_hsv(r, g, b)
+        return round(h * 255) % 256, round(s * 255)
+    if "," in t:
+        h, s = (int(x) for x in t.split(",", 1))
+        if 0 <= h <= 255 and 0 <= s <= 255:
+            return h, s
+    raise argparse.ArgumentTypeError(
+        f"unknown colour '{text}': use a name ({', '.join(sorted(COLOURS))}), "
+        "#rrggbb or hue,sat (0-255)")
+
+
+def find_raw_hid():
+    """Paths of the A+'s raw HID interfaces (/dev/hidrawN)."""
+    found = []
+    hid_id = "HID_ID=0003:%08X:%08X" % (VENDOR_ID, PRODUCT_ID)
+    for sysdir in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            with open(os.path.join(sysdir, "device/uevent")) as f:
+                uevent = f.read()
+            with open(os.path.join(sysdir, "device/report_descriptor"), "rb") as f:
+                descriptor = f.read()
+        except OSError:
+            continue
+        if hid_id in uevent.upper() and descriptor.startswith(RAW_USAGE_PAGE):
+            found.append("/dev/" + os.path.basename(sysdir))
+    return found
+
+
+def transfer(path, payload):
+    """Send one raw HID report and return the reply.
+
+    Raises OSError on I/O problems and Unsupported if the firmware doesn't
+    know the command."""
+    report = bytes(payload) + bytes(REPORT_SIZE - len(payload))
+    fd = os.open(path, os.O_RDWR)
+    try:
+        os.write(fd, b"\x00" + report)  # Report ID 0: QMK doesn't number its reports.
+        deadline = time.monotonic() + 1.0
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+                raise OSError(f"{path}: no reply")
+            reply = os.read(fd, REPORT_SIZE)
+            if reply[:1] == b"\xff":
+                raise Unsupported(f"{path}: the A+ doesn't know this command; "
+                                  "flash the Vial firmware from this repository")
+            if reply[:2] == report[:2]:
+                return reply
+    finally:
+        os.close(fd)
+
+
+def send_all(payload):
+    devices = find_raw_hid()
+    if not devices:
+        print("No Ploopy A+ found.", file=sys.stderr)
+        return 1
+    status = 0
+    for path in devices:
+        try:
+            transfer(path, payload)
+        except (OSError, Unsupported) as e:
+            print(e, file=sys.stderr)
+            status = 1
+    return status
+
+
+def session_locked():
+    """True/False for the graphical session's LockedHint, None if unknown."""
+    try:
+        user = os.environ.get("USER") or os.getlogin()
+        session = subprocess.run(
+            ["loginctl", "show-user", user, "-p", "Display", "--value"],
+            capture_output=True, text=True, timeout=5).stdout.strip()
+        if not session:
+            return None
+        hint = subprocess.run(
+            ["loginctl", "show-session", session, "-p", "LockedHint", "--value"],
+            capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {"yes": True, "no": False}.get(hint)
+
+
+def watch_lock():
+    sent = {}  # hidraw path -> lock state last sent to it
+    while True:
+        locked = session_locked()
+        devices = find_raw_hid()
+        sent = {p: s for p, s in sent.items() if p in devices}
+        if locked is not None:
+            for path in devices:
+                if sent.get(path) == locked:
+                    continue
+                try:
+                    transfer(path, [CMD, SUB_LOCK, int(locked)])
+                except (OSError, Unsupported) as e:
+                    print(e, file=sys.stderr, flush=True)
+                    continue
+                sent[path] = locked
+                print(f"{path}: LEDs {'off (locked)' if locked else 'on (unlocked)'}", flush=True)
+        time.sleep(POLL_SECONDS)
+
+
+def status():
+    devices = find_raw_hid()
+    if not devices:
+        print("No Ploopy A+ found.", file=sys.stderr)
+        return 1
+    for path in devices:
+        try:
+            r = transfer(path, [CMD, SUB_GET])
+        except (OSError, Unsupported) as e:
+            print(e)
+            continue
+        yn = lambda b: "yes" if b else "no"
+        print(f"{path}: LEDs {'dark' if r[3] else 'lit'}, lock-off {yn(r[2])}, "
+              f"override {yn(r[4])}, blinking {yn(r[5])}")
+    return 0
+
+
+def ms_arg(text):
+    ms = int(text)
+    if not 10 <= ms <= 2550:
+        raise argparse.ArgumentTypeError("must be 10-2550 ms")
+    return ms
+
+
+def main():
+    p = argparse.ArgumentParser(prog="ploopy-led", description=__doc__.split("\n")[0],
+                                epilog=__doc__.split("Examples:", 1)[1],
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="command")
+
+    c = sub.add_parser("color", aliases=["colour"], help="set a layer colour (saved)")
+    c.add_argument("colour", type=parse_colour)
+    c.add_argument("--slot", choices=SLOTS, default="current",
+                   help="which layer colour; default: the active base layer")
+
+    o = sub.add_parser("override", help="show one colour until 'override off' (not saved)")
+    o.add_argument("colour", help="a colour, or 'off'")
+
+    b = sub.add_parser("blink", help="blink a colour, e.g. for a notification")
+    b.add_argument("colour", type=parse_colour)
+    b.add_argument("-n", "--count", type=int, default=3,
+                   help="number of blinks, 1-255; 0 = until the A+ is used (default 3)")
+    b.add_argument("--on", type=ms_arg, default=250, metavar="MS", help="lit time (default 250)")
+    b.add_argument("--off", type=ms_arg, default=250, metavar="MS", help="dark time (default 250)")
+
+    sub.add_parser("stop", help="stop blinking")
+    sub.add_parser("off", help="LEDs off, as when the screen is locked (not saved)")
+    sub.add_parser("on", help="undo 'off'")
+    sub.add_parser("status", help="show the LED state")
+    sub.add_parser("watch-lock", help="LEDs off while the session is locked (runs until stopped)")
+
+    a = p.parse_args()
+
+    if a.cmd in ("color", "colour"):
+        return send_all([CMD, SUB_COLOUR, SLOTS[a.slot], *a.colour])
+    if a.cmd == "override":
+        if a.colour.lower() == "off":
+            return send_all([CMD, SUB_OVERRIDE, 0, 0, 0])
+        try:
+            h, s = parse_colour(a.colour)
+        except argparse.ArgumentTypeError as e:
+            p.error(str(e))
+        return send_all([CMD, SUB_OVERRIDE, 1, h, s])
+    if a.cmd == "blink":
+        if not 0 <= a.count <= 255:
+            p.error("--count must be 0-255")
+        return send_all([CMD, SUB_BLINK, *a.colour, a.count, a.on // 10, a.off // 10])
+    if a.cmd == "stop":
+        return send_all([CMD, SUB_BLINK_STOP])
+    if a.cmd in ("off", "on"):
+        return send_all([CMD, SUB_LOCK, int(a.cmd == "off")])
+    if a.cmd == "status":
+        return status()
+    if a.cmd == "watch-lock":
+        watch_lock()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

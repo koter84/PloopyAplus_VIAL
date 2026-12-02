@@ -92,6 +92,16 @@
       "name": "PKC_SCROLL_SPEED",
       "title": "Cycle scroll wheel speed 2x / 3x / 4x / 1x (LEDs blink the multiplier)",
       "shortName": "Scroll\nSpeed"
+    },
+    {
+      "name": "PKC_LED_TOGGLE",
+      "title": "LEDs off / on (stays off until pressed again)",
+      "shortName": "LED\nOn/Off"
+    },
+    {
+      "name": "PKC_LED_TIMEOUT",
+      "title": "Cycle LED idle timeout: never / 1 / 5 / 10 / 30 / 60 min (LEDs blink 1-6 times)",
+      "shortName": "LED\nTimeout"
     }
   ],
   "layouts": {

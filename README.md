@@ -1,12 +1,13 @@
 # Ploopy A+ Trackball — custom Vial firmware
 
 This fork of [ploopyco/aplus-trackball](https://github.com/ploopyco/aplus-trackball)
-adds a custom [Vial](https://get.vial.today/) firmware for the A+. It is built
-around a left-handed layout, with remappable wheels and editable mouse gestures.
+adds a custom [Vial](https://get.vial.today/) firmware for the A+. It starts
+right-handed with Ploopy's stock layout. You can edit the LED colours, remap the
+wheels and edit the mouse gestures in Vial. The LEDs can switch off when the A+
+sits idle or when your computer locks.
 
-![Keymap for the custom Vial firmware](docs/img/keymap_vial.png)
-
-**[Keymap as a printable PDF](docs/img/keymap_vial.pdf)**
+The button layout is Ploopy's: see [`docs/img/keymap.pdf`](docs/img/keymap.pdf).
+(`docs/img/keymap_vial.*` still shows an older left-handed default.)
 
 ## Flashing
 
@@ -23,11 +24,13 @@ firmware, flash [`firmwares/aplus.uf2`](firmwares/aplus.uf2) the same way.
 
 | | Ploopy's firmware | This firmware |
 |---|---|---|
-| Startup layer | Right-handed (layer 0) | **Left-handed (layer 0)**, custom layout |
-| Right-handed layout | Layer 0 | Layer 1, reached with **Mirror** on the control layer |
-| Wheels | Fixed: vertical + horizontal scroll | **Remappable per layer in Vial**; default volume + vertical scroll |
+| Startup layer | Right-handed (layer 0) | Right-handed (layer 0), same layout |
+| Left-handed layout | Layer 1 | Layer 1, reached with **Mirror** on the control layer |
+| Wheels | Fixed: vertical + horizontal scroll | **Remappable per layer in Vial**; default vertical scroll + volume |
 | Scroll type | Smooth hi-res only (ignored by many games) | **Notched by default**, smooth or arrows selectable |
-| LEDs | Fixed: left-handed green, control red | **Colours and brightness editable in Vial**; default left-handed red, right-handed blue, control green |
+| LEDs | Fixed colours | **Colours and brightness editable in Vial**; same defaults (right-handed blue, left-handed green, control red) |
+| LEDs off | Brightness only | **Idle timeout** (default 10 min), an **On/Off key**, and off while the computer is locked |
+| From your computer | — | **[`ploopy-led`](tools/ploopy-led/)**: set colours, a status colour, blink for notifications |
 | Configurator | VIA, with a JSON file to load | **Vial**, detected automatically |
 | Mouse gestures | Fixed | **Editable in Vial** (layer 3) |
 
@@ -41,9 +44,9 @@ and plug in the A+.
 
 | Layer | What it is |
 |---|---|
-| 0 | Left-handed base, active at startup (red) |
-| 1 | Right-handed base (blue) |
-| 2 | Control layer (green) |
+| 0 | Right-handed base, active at startup (blue) |
+| 1 | Left-handed base (green) |
+| 2 | Control layer (red) |
 | 3 | Mouse gesture table, never switched on |
 | 4–7 | Free for your own use |
 
@@ -73,10 +76,20 @@ and plug in the A+.
   can do anything else.
 - **LEDs:** open the **Lighting** tab. The colour picker sets the colour of
   whatever is lit right now: switch the A+ to a layer (Mirror for the
-  right-handed layer, a wheel press for the control layer) and pick its colour.
-  To change the gesture colour, hold the gesture key while picking. Brightness
-  applies to all colours; Effect "All Off" turns the LEDs off. Changes save
-  automatically after a moment.
+  left-handed layer, the right wheel press for the control layer) and pick its
+  colour. To change the gesture colour, hold the gesture key while picking.
+  Brightness applies to all colours; Effect "All Off" turns the LEDs off. Changes
+  save automatically after a moment.
+- **LEDs off when not in use:**
+  - **Idle timeout:** after 10 minutes without use (ball, buttons, wheels) the
+    LEDs go dark, and they come back on as soon as you use the A+. Put the
+    **LED Timeout** key (User tab) on a button to cycle never → 1 → 5 → 10 → 30
+    → 60 min (1–6 blinks). The setting is saved.
+  - **LED On/Off** key (User tab): LEDs off until you press it again.
+  - **Screen lock (Linux):** `ploopy-led watch-lock` turns them off while the
+    session is locked.
+- **From your computer (Linux):** [`tools/ploopy-led`](tools/ploopy-led/) sets
+  colours, shows a status colour, or blinks for a notification.
 - **Unlocking** (only needed for the matrix tester or `QK_BOOT`): hold the two
   big bottom buttons when Vial asks.
 

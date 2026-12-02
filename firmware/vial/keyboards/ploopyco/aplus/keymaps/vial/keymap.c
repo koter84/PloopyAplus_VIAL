@@ -59,9 +59,10 @@ uint32_t last_scroll_time = 0;
    runtime. rgblight reads these through memcpy_P, which is a plain memcpy on
    the RP2040, so RAM arrays work. */
 static rgblight_segment_t righty_nav_layer_colour[] =       RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
-static rgblight_segment_t lefty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
-static rgblight_segment_t control_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
+static rgblight_segment_t lefty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
+static rgblight_segment_t control_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
 static rgblight_segment_t gesture_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
+static rgblight_segment_t host_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Set by the host tool. */
 const rgblight_segment_t PROGMEM option_changed_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
 
 /* Lighting layer definitions. Later layers take precedence, so these
@@ -71,6 +72,7 @@ const rgblight_segment_t* const PROGMEM my_rgb_layers[] = RGBLIGHT_LAYERS_LIST(
     lefty_nav_layer_colour,
     control_layer_colour,
     gesture_layer_colour,
+    host_layer_colour,
     option_changed_layer_colour
 );
 
@@ -80,6 +82,7 @@ enum {
     LEFTY_NAV_LAYER_COLOUR,
     CONTROL_LAYER_COLOUR,
     GESTURE_LAYER_COLOUR,
+    HOST_LAYER_COLOUR,
     OPTION_CHANGED_LAYER_COLOUR,
     NUM_RGB_LAYERS
 };
@@ -99,9 +102,9 @@ static rgblight_segment_t *const led_slot_segment[NUM_LED_SLOTS] = {
 
 /* Default hue/sat per slot. */
 static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
-    { 0,   255 },   /* Left-handed: red      (HSV_RED)           */
+    { 66,  240 },   /* Left-handed: green    (HSV_NAVGREEN)      */
     { 180, 220 },   /* Right-handed: blue    (HSV_NAVBLUE)       */
-    { 66,  240 },   /* Control: green        (HSV_NAVGREEN)      */
+    { 0,   255 },   /* Control: red          (HSV_RED)           */
     { 10,  250 },   /* Gesture: Ploopy's     (HSV_GESTUREYELLOW) */
 };
 
@@ -110,11 +113,50 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
 #define MOUSE_LED_CHANGE_INTERVAL_MS 50
 #define MOUSE_LED_HUE_STEP 8
 
+/* Moving the ball cycles the active colour through hues. Off by default, since
+   it drifts away from the colours chosen in Vial; define to turn it back on. */
+// #define LED_CYCLE_ON_MOVE
+
+/* LED idle timeout: the LEDs go dark after this long without the A+ being
+   used (ball, buttons, wheels) and come back on at the next use. The LED
+   Timeout keycode cycles through these; 0 = never. Saved. */
+static const uint8_t led_idle_minutes[] = { 0, 1, 5, 10, 30, 60 };
+#define NUM_LED_IDLE_OPTIONS (sizeof(led_idle_minutes) / sizeof(led_idle_minutes[0]))
+#define LED_IDLE_DEFAULT_IDX 3   /* 10 minutes. */
+
+/* Raw HID LED commands for the host tool (tools/ploopy-led). Every request is
+   [0x50, sub-command, args...]; the reply echoes it with results filled in.
+   Unknown sub-commands reply 0xFF in byte 0.
+
+   0x01 LOCK      [off]            LEDs off while the computer is locked (1) or
+                                   back on (0). Not saved.
+   0x02 GET       -> [lock_off, dark, override_on, blinking]
+   0x03 COLOUR    [slot, hue, sat] Set a layer colour, as Vial's colour picker
+                                   does, and save it. Slot 0 left-handed,
+                                   1 right-handed, 2 control, 3 gesture,
+                                   0xFF the active base layer.
+   0x04 OVERRIDE  [on, hue, sat]   Show this colour instead of the layer
+                                   colours (e.g. a status light) until turned
+                                   off. Respects idle/lock/off. Not saved.
+   0x05 BLINK     [hue, sat, count, on/10ms, off/10ms]
+                                   Blink a colour, also when the LEDs are
+                                   dark, then return to normal. count 0 =
+                                   until the A+ is used or BLINK_STOP.
+   0x06 BLINK_STOP */
+#define ID_APLUS_LED_CMD        0x50
+#define APLUS_LED_SET_HOST      0x01
+#define APLUS_LED_GET           0x02
+#define APLUS_LED_SET_COLOUR    0x03
+#define APLUS_LED_OVERRIDE      0x04
+#define APLUS_LED_BLINK         0x05
+#define APLUS_LED_BLINK_STOP    0x06
+#define APLUS_LED_SLOT_CURRENT  0xFF
+
  /* Persistent settings. See eeconfig_init_user() for default values. */
 typedef union {
   uint32_t raw;
   struct {
-    bool    right_handed :1;               /* 0 = left-handed (default). */
+    bool    left_handed :1;                /* 0 = right-handed (default). */
     bool    horizontal_scroll_arrows :1;   /* Native horizontal scroll sends left/right arrows. */
     bool    vertical_scroll_arrows :1;     /* Native vertical scroll sends up/down arrows. */
     bool    drag_scroll_mode :1;
@@ -134,6 +176,7 @@ typedef struct {
     uint8_t  led_brightness;               /* rgblight value, 0-255. */
     uint8_t  leds_on;                      /* 0 = "All Off" chosen in Vial. */
     uint8_t  led_colour[NUM_LED_SLOTS][2]; /* hue, sat per slot. */
+    uint8_t  led_idle_idx;                 /* Index into led_idle_minutes. */
 } persistent_t;
 
 _Static_assert(sizeof(persistent_t) <= EECONFIG_USER_DATA_SIZE, "Increase EECONFIG_USER_DATA_SIZE");
@@ -142,11 +185,33 @@ user_config_t user_config;
 static persistent_t persist;
 static bool     led_save_pending = false;
 static uint32_t led_save_timer   = 0;
+#ifdef LED_CYCLE_ON_MOVE
 static uint32_t last_mouse_led_change = 0;
 static bool     mouse_led_change_started = false;
+#endif
 
-/* Bump to reset the saved A+ settings once on the next flash (0-3). */
-#define USER_CONFIG_VERSION 3 /* Earlier builds stored 0-2 here. */
+/* Temporary reasons for the LEDs to be dark (none of these are saved). */
+static bool     led_manual_off = false;    /* LED On/Off key. */
+static bool     led_idle_off   = false;    /* Idle timeout reached. */
+static bool     led_host_off   = false;    /* Computer is locked (host tool). */
+static uint32_t last_activity  = 0;
+
+/* Host tool colour override and notification blink (not saved). */
+static bool     led_override     = false;
+static uint8_t  led_override_hs[2];
+static bool     led_blinking     = false;
+static bool     led_blink_lit    = false;
+static uint8_t  led_blink_hs[2];
+static uint8_t  led_blink_left   = 0;      /* Blinks still to show; 0 = endless. */
+static bool     led_blink_endless = false;
+static uint16_t led_blink_on_ms  = 0;
+static uint16_t led_blink_off_ms = 0;
+static uint32_t led_blink_timer  = 0;
+
+/* Bump to reset the saved A+ settings once on the next flash (1-3; 0 is what
+   a blank or foreign EEPROM reads as). 3 = left-handed default builds, 2 =
+   this right-handed default. */
+#define USER_CONFIG_VERSION 2
 
 /* Save just the user_config part / everything. */
 static void save_user_config(void) {
@@ -171,13 +236,76 @@ static void apply_led_config(void) {
     }
     /* Layers keep the base value (RGBLIGHT_LAYERS_RETAIN_VAL), so this is the
        brightness of every colour; 0 turns them all off. */
-    rgblight_sethsv_noeeprom(0, 0, persist.leds_on ? persist.led_brightness : 0);
+    bool dark = !persist.leds_on || led_manual_off || led_idle_off || led_host_off;
+    uint8_t val = dark ? 0 : persist.led_brightness;
+
+    /* The host layer sits on top of the layer colours. A notification blink
+       shows even when the LEDs are dark, at a visible brightness. */
+    if( led_blinking ) {
+        host_layer_colour[0].hue = led_blink_hs[0];
+        host_layer_colour[0].sat = led_blink_hs[1];
+        val = !led_blink_lit ? 0 : persist.led_brightness ? persist.led_brightness : RGBLIGHT_VAL_STEP * 2;
+    }
+    else if( led_override ) {
+        host_layer_colour[0].hue = led_override_hs[0];
+        host_layer_colour[0].sat = led_override_hs[1];
+    }
+    rgblight_set_layer_state(HOST_LAYER_COLOUR, led_blinking || led_override);
+
+    rgblight_sethsv_noeeprom(0, 0, val);
     /* Re-assert each layer so rgblight redraws with the new colours. */
     for (uint8_t i = 0; i < NUM_RGB_LAYERS; i++) {
         rgblight_set_layer_state(i, rgblight_get_layer_state(i));
     }
 }
 
+/* The A+ was used: restart the idle timer and wake the LEDs if they timed out. */
+static void led_note_activity(void) {
+    last_activity = timer_read32();
+    bool changed = false;
+    if (led_idle_off) {
+        led_idle_off = false;
+        changed = true;
+    }
+    /* An endless notification blink stops once you use the A+. */
+    if (led_blinking && led_blink_endless) {
+        led_blinking = false;
+        changed = true;
+    }
+    if (changed) {
+        apply_led_config();
+    }
+}
+
+/* Called from housekeeping: step the notification blink. */
+static void led_blink_task(void) {
+    if (!led_blinking ||
+        timer_elapsed32(led_blink_timer) < (led_blink_lit ? led_blink_on_ms : led_blink_off_ms)) {
+        return;
+    }
+    led_blink_timer = timer_read32();
+    if (led_blink_lit) {
+        led_blink_lit = false;
+        if (!led_blink_endless && --led_blink_left == 0) {
+            led_blinking = false;
+        }
+    }
+    else {
+        led_blink_lit = true;
+    }
+    apply_led_config();
+}
+
+/* Called from housekeeping: darken the LEDs once the idle timeout passes. */
+static void led_idle_task(void) {
+    uint8_t minutes = led_idle_minutes[persist.led_idle_idx < NUM_LED_IDLE_OPTIONS ? persist.led_idle_idx : LED_IDLE_DEFAULT_IDX];
+    if (!led_idle_off && minutes != 0 && timer_elapsed32(last_activity) > (uint32_t)minutes * 60000UL) {
+        led_idle_off = true;
+        apply_led_config();
+    }
+}
+
+#ifdef LED_CYCLE_ON_MOVE
 static void cycle_active_led_colour(void) {
     uint8_t layer;
     rgblight_segment_t *segment;
@@ -208,11 +336,13 @@ static void cycle_active_led_colour(void) {
     last_mouse_led_change = timer_read32();
     mouse_led_change_started = true;
 }
+#endif
 
 static void led_config_defaults(void) {
     persist.led_brightness = LED_DEFAULT_BRIGHTNESS;
     persist.leds_on        = true;
     memcpy(persist.led_colour, led_slot_default, sizeof(persist.led_colour));
+    persist.led_idle_idx   = LED_IDLE_DEFAULT_IDX;
 }
 
 /* Custom keycodes. These start at QK_KB_2 (right after ploopyco.c's DPI_CONFIG
@@ -240,7 +370,11 @@ enum my_keycodes {
   PKC_WHEEL_H_NOTCHED,
   PKC_WHEEL_H_SMOOTH,
   /* Cycle scroll speed 2x -> 3x -> 4x -> 1x (LEDs blink the multiplier). */
-  PKC_SCROLL_SPEED
+  PKC_SCROLL_SPEED,
+  /* LEDs off / on until pressed again (not saved). */
+  PKC_LED_TOGGLE,
+  /* Cycle the LED idle timeout: never -> 1 -> 5 -> 10 -> 30 -> 60 min. */
+  PKC_LED_TIMEOUT
 };
 
 /* Scroll speed multipliers, relative to Ploopy's stock speed. Stored as an
@@ -248,12 +382,13 @@ enum my_keycodes {
 static const uint8_t scroll_speed_table[4] = { 2, 3, 4, 1 };
 #define SCROLL_SPEED() (scroll_speed_table[user_config.scroll_speed_idx])
 
-/* Layer names. Layer 0 is the left-handed base (the default) and layer 1 the
-   right-handed base. Layer 0 is always on; layer 1 sits on top of it and is
-   switched on only when right-handed (mirror) mode is saved. */
+/* Layer names. Layer 0 is the right-handed base (the default, as on Ploopy's
+   firmware) and layer 1 the left-handed base. Layer 0 is always on; layer 1
+   sits on top of it and is switched on only when left-handed (mirror) mode is
+   saved. */
 enum {
-    LAYER_NAV_LEFT_HANDED = 0,
-    LAYER_NAV_RIGHT_HANDED,
+    LAYER_NAV_RIGHT_HANDED = 0,
+    LAYER_NAV_LEFT_HANDED,
     LAYER_CONTROL,
     LAYER_GESTURES      /* Never switched on; used as an editable gesture table. */
 };
@@ -401,17 +536,14 @@ const uint16_t PROGMEM pointing_device_gestures[NUM_GESTURE_DIRECTIONS] =
 
 /* Keymap. */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-    // Layer 0: left-handed base, the default at startup. Custom layout:
-    //   top row      Mouse 3, F7, Mouse 4, Mouse 5
-    //   big buttons  Mouse 1 (left), Mouse 2 (right)
-    //   wheel press  Control layer (left), Gesture (right)
-    [LAYER_NAV_LEFT_HANDED] = LAYOUT(   MS_BTN3, KC_F7, MS_BTN4, MS_BTN5,
-                                        MS_BTN1, MS_BTN2,
-                                        TG(LAYER_CONTROL), PKC_GESTURE ),
-    // Layer 1: right-handed base (Ploopy's stock layout). Active in mirror mode.
+    // Layer 0: right-handed base, the default at startup (Ploopy's stock layout).
     [LAYER_NAV_RIGHT_HANDED] = LAYOUT(  MS_BTN4, MS_BTN5, PKC_DRAG_SCROLL, MS_BTN2,
                                         MS_BTN1, MS_BTN3,
                                         PKC_GESTURE, TG(LAYER_CONTROL) ),
+    // Layer 1: left-handed base (Ploopy's stock mirror image). Active in mirror mode.
+    [LAYER_NAV_LEFT_HANDED] = LAYOUT(   MS_BTN2, PKC_DRAG_SCROLL, MS_BTN4, MS_BTN5,
+                                        MS_BTN3, MS_BTN1,
+                                        TG(LAYER_CONTROL), PKC_GESTURE ),
     // Layer for all of the customization options.
     [LAYER_CONTROL] = LAYOUT(           PKC_BLINKY_DPI_CONFIG, PKC_ADJUST_LED_BRIGHTNESS, PKC_TGL_VERT_SCRL, PKC_TGL_HORIZ_SCRL,
                                         PKC_TGL_MIRROR, PKC_TGL_DRAG_SCRL, 
@@ -439,8 +571,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 #define WHEEL_TRNS    ENCODER_CCW_CW(_______, _______)
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
     //                                  Left wheel     Right wheel
-    [LAYER_NAV_LEFT_HANDED]  =        { WHEEL_VOLUME,  WHEEL_VSCROLL },
     [LAYER_NAV_RIGHT_HANDED] =        { WHEEL_VSCROLL, WHEEL_VOLUME  },
+    [LAYER_NAV_LEFT_HANDED]  =        { WHEEL_VOLUME,  WHEEL_VSCROLL },
     [LAYER_CONTROL]          =        { WHEEL_VOLUME,  WHEEL_VOLUME  },
     [LAYER_GESTURES]         =        { WHEEL_TRNS,    WHEEL_TRNS    },
     [4]                      =        { WHEEL_TRNS,    WHEEL_TRNS    },
@@ -495,7 +627,7 @@ void eeconfig_init_user(void) {
 
     user_config.raw = 0;
 
-    user_config.right_handed = false;               // Left-handed (layer 0) by default.
+    user_config.left_handed = false;                // Right-handed (layer 0) by default.
     user_config.horizontal_scroll_arrows = false;   // False = Scroll events, True = left/right arrows.
     user_config.vertical_scroll_arrows = false;     // False = Scroll events, True = up/down arrows.
     user_config.vertical_smooth = false;            // Notched scroll: works in games and every app.
@@ -568,11 +700,14 @@ void keyboard_post_init_user(void) {
         eeconfig_init_user();
     }
 
-    /* Set the startup layer based on handed-ness. Layer 0 (left-handed) is
-       always on and is the default; layer 1 goes on top for right-handed. */
-    if( user_config.right_handed ) {
-        layer_on(LAYER_NAV_RIGHT_HANDED);
+    /* Set the startup layer based on handed-ness. Layer 0 (right-handed) is
+       always on and is the default; layer 1 goes on top for left-handed. */
+    if( user_config.left_handed ) {
+        layer_on(LAYER_NAV_LEFT_HANDED);
     }
+
+    /* Start the LED idle timer. */
+    last_activity = timer_read32();
 
 
     /* ============================ Lighting Setup ========================= */
@@ -627,27 +762,53 @@ static void cycle_scroll_mode(bool vertical) {
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t* record) {
+    /* Any button counts as using the A+ (wakes LEDs from the idle timeout). */
+    led_note_activity();
+
     switch (keycode) {
         case PKC_TGL_MIRROR:
             if (record->event.pressed) {
                 /* Toggle handed-ness, record new state to EEPROM. */
-                user_config.right_handed ^= 1;
+                user_config.left_handed ^= 1;
                 save_user_config();
 
                 /* Activate the correct navigation layer and blink the LEDs.
-                   1 blink = left-handed, 2 blinks = right-handed. */
-                if( !user_config.right_handed ) {
-                    dprintf( "Lefty nav mode.\n");
-                    layer_off(LAYER_NAV_RIGHT_HANDED);
+                   1 blink = right-handed, 2 blinks = left-handed. */
+                if( !user_config.left_handed ) {
+                    dprintf( "Righty nav mode.\n");
+                    layer_off(LAYER_NAV_LEFT_HANDED);
                     rgblight_blink_layer(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT*2);
                 }
                 else {
-                    dprintf( "Righty nav mode.\n");
-                    layer_on(LAYER_NAV_RIGHT_HANDED);
+                    dprintf( "Lefty nav mode.\n");
+                    layer_on(LAYER_NAV_LEFT_HANDED);
                     rgblight_blink_layer_repeat(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT, 2);
                 }
             }
             return true;
+        case PKC_LED_TOGGLE:
+            if (record->event.pressed) {
+                /* Off -> on also undoes the lock-screen "off", in case the
+                   host tool isn't running any more. */
+                if( led_manual_off || led_host_off ) {
+                    led_manual_off = false;
+                    led_host_off   = false;
+                }
+                else {
+                    led_manual_off = true;
+                }
+                apply_led_config();
+            }
+            return false;
+        case PKC_LED_TIMEOUT:
+            if (record->event.pressed) {
+                persist.led_idle_idx = (persist.led_idle_idx + 1) % NUM_LED_IDLE_OPTIONS;
+                save_led_config();
+                /* 1 blink = never, 2 = 1 min, 3 = 5, 4 = 10, 5 = 30, 6 = 60 min. */
+                rgblight_blink_layer_repeat(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT, persist.led_idle_idx + 1);
+                dprintf("LED idle timeout = %d min\n", led_idle_minutes[persist.led_idle_idx]);
+            }
+            return false;
         case PKC_SCROLL_SPEED:
             if (record->event.pressed) {
                 user_config.scroll_speed_idx = (user_config.scroll_speed_idx + 1) % 4;
@@ -713,6 +874,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                     step = (step >= 4) ? 1 : step + 1;
                 }
                 persist.led_brightness = step * RGBLIGHT_VAL_STEP;
+                led_manual_off = false;
                 apply_led_config();
                 save_led_config();
 
@@ -934,6 +1096,12 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
             }
         }
 
+        /* A clearly turned wheel counts as using the A+. The threshold is well
+           above sensor noise, so a resting wheel doesn't keep the LEDs awake. */
+        if( abs(leftwheel_delta) > 20 || abs(rightwheel_delta) > 20 ) {
+            led_note_activity();
+        }
+
         /* Reset the counter so we know when to next perform all this scroll processing. */
         last_scroll_time = timer_read32();
 
@@ -963,7 +1131,10 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
     }
 
     if (mouse_report.x != 0 || mouse_report.y != 0) {
+        led_note_activity();
+#ifdef LED_CYCLE_ON_MOVE
         cycle_active_led_colour();
+#endif
     }
 
     return mouse_report;
@@ -982,7 +1153,7 @@ static uint8_t current_led_slot(void) {
     if( layer_state_is(LAYER_CONTROL) ) {
         return LED_SLOT_CONTROL;
     }
-    return user_config.right_handed ? LED_SLOT_RIGHT : LED_SLOT_LEFT;
+    return user_config.left_handed ? LED_SLOT_LEFT : LED_SLOT_RIGHT;
 }
 
 void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
@@ -1035,6 +1206,9 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     *command_id = id_unhandled;
                     return;
             }
+            /* Wake from the idle timeout so the change can be seen. */
+            last_activity = timer_read32();
+            led_idle_off  = false;
             apply_led_config();
             schedule_led_save();
             return;
@@ -1042,6 +1216,73 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
         case id_lighting_save:
             save_led_config();
             return;
+
+        case ID_APLUS_LED_CMD:
+            /* From the host tool: LEDs off while the computer is locked. */
+            switch( *value_id ) {
+                case APLUS_LED_SET_HOST: {
+                    bool off = (value_data[0] != 0);
+                    if( off != led_host_off ) {
+                        led_host_off = off;
+                        if( !off ) {
+                            /* Unlocking means someone is at the computer. */
+                            last_activity = timer_read32();
+                            led_idle_off  = false;
+                        }
+                        apply_led_config();
+                    }
+                    value_data[0] = led_host_off;
+                    return;
+                }
+                case APLUS_LED_GET:
+                    value_data[0] = led_host_off;
+                    value_data[1] = !persist.leds_on || led_manual_off || led_idle_off || led_host_off;
+                    value_data[2] = led_override;
+                    value_data[3] = led_blinking;
+                    return;
+                case APLUS_LED_SET_COLOUR: {
+                    uint8_t slot = value_data[0];
+                    if( slot == APLUS_LED_SLOT_CURRENT ) {
+                        slot = user_config.left_handed ? LED_SLOT_LEFT : LED_SLOT_RIGHT;
+                    }
+                    if( slot >= NUM_LED_SLOTS ) {
+                        *command_id = id_unhandled;
+                        return;
+                    }
+                    persist.led_colour[slot][0] = value_data[1];
+                    persist.led_colour[slot][1] = value_data[2];
+                    apply_led_config();
+                    schedule_led_save();
+                    return;
+                }
+                case APLUS_LED_OVERRIDE:
+                    led_override       = (value_data[0] != 0);
+                    led_override_hs[0] = value_data[1];
+                    led_override_hs[1] = value_data[2];
+                    apply_led_config();
+                    return;
+                case APLUS_LED_BLINK:
+                    led_blink_hs[0]   = value_data[0];
+                    led_blink_hs[1]   = value_data[1];
+                    led_blink_left    = value_data[2];
+                    led_blink_endless = (value_data[2] == 0);
+                    led_blink_on_ms   = (value_data[3] ? value_data[3] : 25) * 10;
+                    led_blink_off_ms  = (value_data[4] ? value_data[4] : 25) * 10;
+                    led_blinking      = true;
+                    led_blink_lit     = true;
+                    led_blink_timer   = timer_read32();
+                    apply_led_config();
+                    return;
+                case APLUS_LED_BLINK_STOP:
+                    if( led_blinking ) {
+                        led_blinking = false;
+                        apply_led_config();
+                    }
+                    return;
+                default:
+                    *command_id = id_unhandled;
+                    return;
+            }
 
         default:
             *command_id = id_unhandled;
@@ -1055,4 +1296,6 @@ void housekeeping_task_user(void) {
     if( led_save_pending && timer_elapsed32(led_save_timer) > LED_SAVE_DELAY_MS ) {
         save_led_config();
     }
+    led_idle_task();
+    led_blink_task();
 }

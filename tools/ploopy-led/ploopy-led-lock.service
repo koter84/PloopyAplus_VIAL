@@ -1,0 +1,12 @@
+[Unit]
+Description=Ploopy A+ LEDs off while the screen is locked
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/ploopy-led watch-lock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

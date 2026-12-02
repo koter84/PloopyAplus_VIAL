@@ -13,9 +13,8 @@ ported to [vial-qmk](https://github.com/vial-kb/vial-qmk), with these changes:
 | Wheels | Fixed functions | **Remappable per layer in Vial** (any key, or smooth scrolling) |
 | Wheel defaults on the base layers | One scrolls, one horizontal-scrolls | **Volume instead of horizontal scroll**; vertical scroll kept |
 | Scroll type | Smooth (hi-res) only | **Notched by default** (works in game menus); smooth and arrows selectable |
-| Layers | 0 = right-handed (default), 1 = left-handed | **0 = left-handed (default, custom layout below)**, 1 = right-handed |
-| Left-handed base layer LED | Green | **Red** |
-| Control layer LED | Red | **Green** |
+| Layers | 0 = right-handed (default), 1 = left-handed | Same: 0 = right-handed (default), 1 = left-handed |
+| LEDs off | Brightness only | **Idle timeout, On/Off key, off while the computer is locked** |
 | Configurator | VIA (needs a JSON sideload) | **Vial** (auto-detected, no JSON needed) |
 | Mouse gestures | Hard-coded | **Editable in Vial** (layer 3) |
 | LED colours | Fixed | **Editable in Vial's Lighting tab**, per layer |
@@ -36,26 +35,25 @@ To go back to stock, flash `firmwares/aplus.uf2` the same way.
 
 ## Default layout
 
-**Layer 0: left-handed base** (active at startup, red LED)
+**Layer 0: right-handed base** (active at startup, blue LED), Ploopy's stock layout
 
 | | | | |
 |---|---|---|---|
-| Mouse 3 | F7 | Mouse 4 | Mouse 5 |
-| Mouse 1 | | | Mouse 2 |
-| Left wheel press: TG(2) (control layer) | | | Right wheel press: Gesture |
-| Left wheel turn: Volume | | | Right wheel turn: Vertical scroll |
+| Mouse 4 | Mouse 5 | Drag Scroll | Mouse 2 |
+| Mouse 1 | | | Mouse 3 |
+| Left wheel press: Gesture | | | Right wheel press: TG(2) (control layer) |
+| Left wheel turn: Vertical scroll | | | Right wheel turn: Volume |
 
-**Layer 1: right-handed base** (blue LED), Ploopy's stock right-handed layout:
-left wheel scrolls, right wheel is volume, left wheel press is Gesture, right
-wheel press is the control layer. The control layer's **Mirror** button
-switches between layer 0 and layer 1 (1 blink = left, 2 blinks = right), and
-the choice is saved. Layer 0 is always on underneath layer 1, so a transparent
-(▽) key on layer 1 falls through to layer 0.
+**Layer 1: left-handed base** (green LED), the mirror image of layer 0. The
+control layer's **Mirror** button switches between layer 0 and layer 1
+(1 blink = right, 2 blinks = left), and the choice is saved. Layer 0 is always
+on underneath layer 1, so a transparent (▽) key on layer 1 falls through to
+layer 0.
 
 Flashing this build resets the saved A+ settings once (handedness, scroll
-modes, LED brightness), so it always starts on layer 0.
+modes, LED settings), so it always starts on layer 0.
 
-**Layer 2: control** (green LED), as in Ploopy's keymap PDF. Both wheels turn
+**Layer 2: control** (red LED), as in Ploopy's keymap PDF. Both wheels turn
 the volume.
 
 ## Remapping the wheels
@@ -110,7 +108,7 @@ wherever you like, e.g. on layer 0 or a spare layer.
 Open [vial.rocks](https://vial.rocks) in Chrome/Edge, or the Vial desktop app,
 and plug in the A+. It is detected automatically.
 
-- **Layer 0** — left-handed base (startup). **Layer 1** — right-handed base. **Layer 2** — control.
+- **Layer 0** — right-handed base (startup). **Layer 1** — left-handed base. **Layer 2** — control.
 - **Layers 4–7** are free for your own use.
 - A+ functions (gesture key, drag scroll, LED brightness, DPI, mode toggles,
   mirror, wheel scroll modes) are in the **User** tab.
@@ -123,7 +121,7 @@ and plug in the A+. It is detected automatically.
 In Vial, open the **Lighting** tab:
 
 - **Underglow Color** sets the colour of whatever the A+ is showing right now:
-  - the active base layer (left-handed, or right-handed after Mirror),
+  - the active base layer (right-handed, or left-handed after Mirror),
   - the control layer, while it's on (press its wheel),
   - the gesture colour, while you hold the gesture key.
 - **Underglow Brightness** is one brightness for every colour (0 = off). The
@@ -131,18 +129,36 @@ In Vial, open the **Lighting** tab:
 - **Underglow Effect**: "All Off" turns the LEDs off; any other choice is a
   solid colour (animated effects aren't supported with layer colours).
 - Changes save themselves about 1.5 s after the last one; **Save** saves at once.
-- Moving the trackball cycles the currently active LED colour through hues.
-  The hue advances at most once every 50 ms while the ball is moving.
+- Moving the ball no longer cycles the colour through hues (it drifted away
+  from the colours picked in Vial). Uncomment `LED_CYCLE_ON_MOVE` in
+  `keymap.c` to turn it back on.
 
-Defaults: left-handed red, right-handed blue, control green, gesture as on
-Ploopy's firmware. The short confirmation blink keeps its fixed colour.
+Defaults: as on Ploopy's firmware (right-handed blue, left-handed green,
+control red, gesture yellow-orange). The short confirmation blink keeps its fixed colour.
 Flashing this build resets the saved settings once, since they moved to a
 bigger storage area.
+
+## LEDs off when not in use
+
+- **Idle timeout:** the LEDs go dark after 10 minutes without use (ball,
+  buttons, wheels) and come back on at the next use. The **LED Timeout**
+  keycode (User tab) cycles never → 1 → 5 → 10 → 30 → 60 minutes; the LEDs
+  blink 1–6 times. Saved.
+- **LED On/Off** keycode (User tab): off until pressed again. Not saved.
+- **Computer locked:** `ploopy-led watch-lock` from
+  [`tools/ploopy-led`](../../tools/ploopy-led/) turns them off on lock and
+  back on on unlock. Not saved.
+
+The host tool uses raw HID command `0x50` (sub-commands documented above
+`ID_APLUS_LED_CMD` in `keymap.c`): lock on/off, status, set a layer colour
+(saved), a temporary colour override and a notification blink.
+- Neither keycode is on a layer by default (every button is taken); put them
+  wherever you like, for example on a free layer or instead of Drag Scroll.
 
 ## Mouse gesture layer (layer 3)
 
 Layer 3 is never switched on. It is a table: each of its 8 keys is what one
-gesture direction sends. Hold the gesture key (right wheel press on layer 0),
+gesture direction sends. Hold the gesture key (left wheel press on layer 0),
 move the ball in a direction, release.
 
 The keys go clockwise around the trackball, starting at the top-left button:
