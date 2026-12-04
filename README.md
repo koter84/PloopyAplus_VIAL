@@ -38,8 +38,10 @@ Open it and bridge the two bootloader vias while plugging it in (see
 [`docs/appendices/programming.md`](docs/appendices/programming.md)); the
 `RPI-RP2` drive then appears and you can flash again.
 
-Flashing resets the saved Vial keymap and the A+ settings (handedness, scroll
-modes, LED brightness) to the defaults shown above. To go back to Ploopy's
+Updating keeps your Vial keymap, macros and A+ settings. Only a build that
+changes the default layout (or the settings format) resets them once, which
+its commit message says. Coming from Ploopy's or another firmware, everything
+starts at the defaults shown above. To go back to Ploopy's
 firmware, flash [`firmwares/aplus.uf2`](firmwares/aplus.uf2) the same way.
 
 ## What's different from Ploopy's firmware
@@ -112,8 +114,8 @@ and plug in the A+.
     session is locked.
 - **LEDs on click:** set from your computer with `ploopy-led click
   off|color|only|bright`: nothing special, click colour while clicking, lit
-  only while clicking, or full brightness while clicking. Saved. The click
-  colour defaults to orange; in "only" mode Vial's colour picker sets it,
+  only while clicking (the default), or full brightness while clicking. Saved.
+  The click colour defaults to orange; in "only" mode Vial's colour picker sets it,
   otherwise use `ploopy-led color <color> --slot click`.
 - **From your computer (Linux):** [`tools/ploopy-led`](tools/ploopy-led/) sets
   colours, shows a status colour, or blinks for a notification.

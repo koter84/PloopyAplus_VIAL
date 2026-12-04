@@ -187,7 +187,7 @@ typedef union {
     bool    horizontal_scroll_arrows :1;   /* Native horizontal scroll sends left/right arrows. */
     bool    vertical_scroll_arrows :1;     /* Native vertical scroll sends up/down arrows. */
     bool    drag_scroll_mode :1;
-    uint8_t unused_led_brightness: 8;      /* Moved to led_brightness below. */
+    uint8_t keymap_version: 8;             /* VIAL_KEYMAP_VERSION of the saved Vial keymap. */
     uint8_t config_version: 2;             /* Settings are reset once when this changes. */
     bool    vertical_smooth :1;            /* 0 = notched (default), 1 = smooth hi-res. */
     bool    horizontal_smooth :1;          /* 0 = notched (default), 1 = smooth hi-res. */
@@ -245,6 +245,13 @@ static uint32_t led_blink_timer  = 0;
    a blank or foreign EEPROM reads as). 3 = left-handed default builds, 2 =
    this right-handed default. */
 #define USER_CONFIG_VERSION 2
+
+/* vial-qmk wipes the Vial keymap and macros on every new build (its EEPROM
+   magic is a random build ID). We keep them instead, unless this number
+   changes: bump it when the default keymap, encoder map, layer count or
+   macro storage changes, so the new defaults load once. */
+#define VIAL_KEYMAP_VERSION 1
+void via_eeprom_set_valid(bool valid);
 
 /* Save just the user_config part / everything. */
 static void save_user_config(void) {
@@ -436,7 +443,7 @@ static void led_config_defaults(void) {
     persist.leds_on        = true;
     memcpy(persist.led_colour, led_slot_default, sizeof(persist.led_colour));
     persist.led_idle_minutes = LED_IDLE_DEFAULT_MINUTES;
-    persist.led_click_mode = LED_CLICK_OFF;
+    persist.led_click_mode = LED_CLICK_ONLY;   /* Dark, lit (orange) only while clicking. */
 }
 
 /* Custom keycodes. These start at QK_KB_2 (right after ploopyco.c's DPI_CONFIG
@@ -718,6 +725,20 @@ layer_state_t layer_state_set_user(layer_state_t state) {
     return state;
 }
 
+/* Runs before VIA checks its EEPROM magic. If the saved keymap belongs to this
+   VIAL_KEYMAP_VERSION, mark it valid for this build so it isn't wiped. */
+void via_init_kb(void) {
+    persistent_t saved;
+    if( !eeconfig_is_user_datablock_valid() ) {
+        return;
+    }
+    eeconfig_read_user_datablock(&saved, 0, sizeof(saved));
+    user_config_t cfg = { .raw = saved.user_config_raw };
+    if( cfg.config_version == USER_CONFIG_VERSION && cfg.keymap_version == VIAL_KEYMAP_VERSION ) {
+        via_eeprom_set_valid(true);
+    }
+}
+
 /* Set sane defaults when EEPROM is reset. */
 void eeconfig_init_user(void) {
 
@@ -797,6 +818,12 @@ void keyboard_post_init_user(void) {
     }
     if( persist.led_click_mode >= NUM_LED_CLICK_MODES ) {
         persist.led_click_mode = LED_CLICK_OFF;
+    }
+    /* The Vial keymap now matches this build (kept, or just reset to the
+       defaults by VIA); remember that for the next update. */
+    if( user_config.keymap_version != VIAL_KEYMAP_VERSION ) {
+        user_config.keymap_version = VIAL_KEYMAP_VERSION;
+        save_user_config();
     }
 
     /* Set the startup layer based on handed-ness. Layer 0 (right-handed) is

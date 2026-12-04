@@ -53,9 +53,11 @@ control layer's **Mirror** button switches between layer 0 and layer 1
 on underneath layer 1, so a transparent (▽) key on layer 1 falls through to
 layer 0.
 
-Flashing this build resets the saved A+ settings once (handedness, scroll
-modes, LED settings), so it always starts on layer 0. (`EECONFIG_USER_DATA_VERSION`
-in `config.h` sets when that happens.)
+Updates keep the saved A+ settings and the Vial keymap. To reset them once
+with a build: settings with `EECONFIG_USER_DATA_VERSION` in `config.h`, the
+Vial keymap and macros with `VIAL_KEYMAP_VERSION` in `keymap.c` (bump it when
+the default keymap changes; stock vial-qmk would wipe the keymap on every
+build).
 
 **Layer 2: control** (red LED), as in Ploopy's keymap PDF. Both wheels turn
 the volume.
@@ -116,7 +118,7 @@ and plug in the A+. It is detected automatically.
 - **Layers 4–7** are free for your own use.
 - A+ functions (gesture key, drag scroll, LED brightness, DPI, mode toggles,
   mirror, wheel scroll modes) are in the **User** tab.
-- Flashing a new build resets the Vial keymap to the defaults built into it.
+- Updating keeps your Vial keymap, unless the build bumps `VIAL_KEYMAP_VERSION`.
 - **Unlocking** (needed only for the matrix tester or assigning `QK_BOOT`): hold
   the two big bottom buttons when Vial asks.
 
@@ -140,8 +142,6 @@ In Vial, open the **Lighting** tab:
 
 Defaults: right-handed orange; otherwise as on Ploopy's firmware (left-handed green,
 control red, gesture yellow-orange). The short confirmation blink keeps its fixed colour.
-Flashing this build resets the saved settings once, since they moved to a
-bigger storage area.
 
 ## LEDs off when not in use
 
@@ -151,7 +151,7 @@ bigger storage area.
 - **LED On/Off** keycode (User tab): off until pressed again. Not saved.
 - **Click lighting**, set with `ploopy-led click off|color|only|bright`
   (saved): nothing special, the click colour while a button is held, dark
-  except while clicking, or full brightness while clicking. It lasts at least
+  except while clicking (the default), or full brightness while clicking. It lasts at least
   150 ms. The click colour (default orange) is set with Vial's colour picker
   in "only" mode, or `ploopy-led color <color> --slot click`.
 - **Computer locked:** `ploopy-led watch-lock` from
