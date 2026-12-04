@@ -23,6 +23,7 @@ ploopy-led off | on                      # what the screen lock does
 ploopy-led status
 ploopy-led version                       # firmware commit and date
 ploopy-led bootloader                    # restart the A+ into flash mode
+ploopy-led reboot                        # leave flash mode, back to a mouse
 ```
 
 Colors can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
@@ -50,6 +51,15 @@ quick click shows). It is saved. For `bright` to make a difference, set the norm
 `bootloader` restarts the A+ into flash mode, the same as holding the
 bottom-left button while plugging it in: the `RPI-RP2` drive appears and you
 copy a `.uf2` onto it. Don't unplug the A+ while that copy runs.
+
+`reboot` leaves flash mode without copying anything, the same as a replug.
+It talks to the RP2040's boot ROM (like `picotool reboot`), which Linux only
+lets root do. To use it without sudo, install the udev rule once:
+
+```sh
+sudo install -m644 70-rp2040-bootloader.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+```
 
 ## Examples
 

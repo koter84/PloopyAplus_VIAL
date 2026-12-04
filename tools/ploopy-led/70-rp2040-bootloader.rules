@@ -1,0 +1,5 @@
+# Lets the logged-in user talk to an RP2040 in its bootloader (PICOBOOT), so
+# 'ploopy-led reboot' works without sudo. Install:
+#   sudo install -m644 70-rp2040-bootloader.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload
+SUBSYSTEM=="usb", ATTR{idVendor}=="2e8a", ATTR{idProduct}=="0003", TAG+="uaccess"

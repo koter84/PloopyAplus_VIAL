@@ -28,14 +28,18 @@ Examples:
   ploopy-led status
   ploopy-led version                     firmware build date and git commit
   ploopy-led bootloader                  restart the A+ into flash mode
+  ploopy-led reboot                      leave flash mode, back to a mouse
   ploopy-led watch-lock                  LEDs off while the session is locked
 """
 
 import argparse
 import colorsys
+import ctypes
+import fcntl
 import glob
 import os
 import select
+import struct
 import subprocess
 import sys
 import time
@@ -256,6 +260,109 @@ def bootloader():
     return done
 
 
+# The RP2040 boot ROM's PICOBOOT interface (what 'picotool reboot' uses).
+RP2040_BOOT_VID = 0x2E8A
+RP2040_BOOT_PID = 0x0003
+PICOBOOT_MAGIC = 0x431FD10B
+PC_REBOOT = 0x02
+# Linux usbfs ioctls (64-bit struct usbdevfs_bulktransfer: 3 x u32, pad, ptr).
+USBDEVFS_CLAIMINTERFACE = 0x8004550F
+USBDEVFS_RELEASEINTERFACE = 0x80045510
+USBDEVFS_BULK = 0xC0185502 if struct.calcsize("P") == 8 else 0xC0105502
+
+
+def find_picoboot():
+    """(usbfs path, interface number, OUT endpoint, IN endpoint) of an RP2040
+    in its bootloader, or None."""
+    for dev in sorted(glob.glob("/sys/bus/usb/devices/*")):
+        try:
+            with open(os.path.join(dev, "idVendor")) as f:
+                vid = int(f.read(), 16)
+            with open(os.path.join(dev, "idProduct")) as f:
+                pid = int(f.read(), 16)
+        except (OSError, ValueError):
+            continue
+        if (vid, pid) != (RP2040_BOOT_VID, RP2040_BOOT_PID):
+            continue
+        with open(os.path.join(dev, "busnum")) as f:
+            bus = int(f.read())
+        with open(os.path.join(dev, "devnum")) as f:
+            num = int(f.read())
+        for intf in sorted(glob.glob(dev + ":*")):
+            try:
+                with open(os.path.join(intf, "bInterfaceClass")) as f:
+                    if int(f.read(), 16) != 0xFF:
+                        continue
+                with open(os.path.join(intf, "bInterfaceNumber")) as f:
+                    number = int(f.read(), 16)
+            except (OSError, ValueError):
+                continue
+            ep_out = ep_in = None
+            for ep in glob.glob(os.path.join(intf, "ep_*")):
+                with open(os.path.join(ep, "type")) as f:
+                    if f.read().strip() != "Bulk":
+                        continue
+                with open(os.path.join(ep, "bEndpointAddress")) as f:
+                    address = int(f.read(), 16)
+                if address & 0x80:
+                    ep_in = address
+                else:
+                    ep_out = address
+            if ep_out is not None and ep_in is not None:
+                return f"/dev/bus/usb/{bus:03d}/{num:03d}", number, ep_out, ep_in
+    return None
+
+
+def usb_bulk(fd, endpoint, data, timeout_ms=1000):
+    buf = ctypes.create_string_buffer(bytes(data), max(len(data), 1))
+    if struct.calcsize("P") == 8:
+        req = struct.pack("IIIxxxxQ", endpoint, len(data), timeout_ms, ctypes.addressof(buf))
+    else:
+        req = struct.pack("IIII", endpoint, len(data), timeout_ms, ctypes.addressof(buf))
+    fcntl.ioctl(fd, USBDEVFS_BULK, bytearray(req))
+
+
+def reboot():
+    """Send PICOBOOT's reboot command: the A+ leaves flash mode and starts its
+    firmware, as after a replug."""
+    found = find_picoboot()
+    if not found:
+        if find_raw_hid():
+            print("The A+ isn't in flash mode; nothing to do.")
+            return 0
+        print("No A+ in flash mode found.", file=sys.stderr)
+        return 1
+    path, interface, ep_out, ep_in = found
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except PermissionError:
+        print(f"{path}: permission denied. Run with sudo, or install the udev rule "
+              "from tools/ploopy-led (see its README).", file=sys.stderr)
+        return 1
+    try:
+        fcntl.ioctl(fd, USBDEVFS_CLAIMINTERFACE, struct.pack("I", interface))
+        # struct picoboot_cmd: magic, token, cmd id, args size, pad,
+        # transfer length, then reboot's args: pc, sp, delay (0 = normal boot).
+        cmd = struct.pack("<IIBBHI", PICOBOOT_MAGIC, 1, PC_REBOOT, 12, 0, 0)
+        cmd += struct.pack("<III", 0, 0, 100) + bytes(4)
+        usb_bulk(fd, ep_out, cmd)
+        try:
+            usb_bulk(fd, ep_in, b"")  # Zero-length acknowledgement.
+        except OSError:
+            pass  # It may already be restarting.
+    except OSError as e:
+        print(f"{path}: {e}", file=sys.stderr)
+        return 1
+    finally:
+        try:
+            fcntl.ioctl(fd, USBDEVFS_RELEASEINTERFACE, struct.pack("I", interface))
+        except OSError:
+            pass
+        os.close(fd)
+    print("A+ restarting as a mouse.")
+    return 0
+
+
 def ms_arg(text):
     ms = int(text)
     if not 10 <= ms <= 2550:
@@ -300,6 +407,7 @@ def main():
     sub.add_parser("status", help="show the LED state")
     sub.add_parser("version", help="show the firmware version")
     sub.add_parser("bootloader", help="restart the A+ into flash mode (RPI-RP2 drive)")
+    sub.add_parser("reboot", help="leave flash mode: restart the A+ as a mouse")
     sub.add_parser("watch-lock", help="LEDs off while the session is locked (runs until stopped)")
 
     a = p.parse_args()
@@ -340,6 +448,8 @@ def main():
         return version()
     if a.cmd == "bootloader":
         return 0 if bootloader() else 1
+    if a.cmd == "reboot":
+        return reboot()
 
     if a.cmd == "status":
         return status()
