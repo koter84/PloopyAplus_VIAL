@@ -130,6 +130,7 @@ In Vial, open the **Lighting** tab:
   - the active base layer (right-handed, or left-handed after Mirror),
   - the control layer, while it's on (press its wheel),
   - the drag scroll colour, while drag scroll is on (default white),
+  - the move colour, whenever move lighting is on (`ploopy-led move on`),
   - the gesture colour, while you hold the gesture key.
 - **Underglow Brightness** is one brightness for every colour (0 = off). The
   control layer's LED brightness button still steps 25/50/75/100%.
@@ -154,6 +155,11 @@ control red, gesture yellow-orange). The short confirmation blink keeps its fixe
   except while clicking (the default), or full brightness while clicking. It lasts at least
   150 ms. The click colour (default orange) is set with Vial's colour picker
   in "only" mode, or `ploopy-led color <color> --slot click`.
+- **Move lighting**, set with `ploopy-led move on|off` (saved, off by
+  default): the move colour (default orange) while the ball moves and for
+  1 s after it stops (`LED_MOVE_HOLD_MS`). In "only" click mode it lights the
+  dark LEDs. While it's on, Vial's colour picker sets the move colour;
+  otherwise use `ploopy-led color <color> --slot move`.
 - **Computer locked:** `ploopy-led watch-lock` from
   [`tools/ploopy-led`](../../tools/ploopy-led/) turns them off on lock and
   back on on unlock. Not saved.
@@ -161,7 +167,7 @@ control red, gesture yellow-orange). The short confirmation blink keeps its fixe
 The host tool uses raw HID command `0x50` (sub-commands documented above
 `ID_APLUS_LED_CMD` in `keymap.c`): lock on/off, status, set a layer colour
 (saved), a temporary colour override, a notification blink, the click
-lighting and the idle timeout.
+lighting, move lighting and the idle timeout.
 - The LED On/Off keycode is not on a layer by default;
   put it wherever you like, for example on the bottom-right button.
 

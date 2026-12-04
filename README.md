@@ -117,6 +117,10 @@ and plug in the A+.
   only while clicking (the default), or full brightness while clicking. Saved.
   The click colour defaults to orange; in "only" mode Vial's colour picker sets it,
   otherwise use `ploopy-led color <color> --slot click`.
+- **LEDs while the ball moves:** `ploopy-led move on` (or `off`, the default)
+  lights the LEDs in the move colour while the ball moves and for a second
+  after. Set that colour with `ploopy-led color <color> --slot move`, or with
+  Vial's colour picker while move lighting is on. Saved.
 - **From your computer (Linux):** [`tools/ploopy-led`](tools/ploopy-led/) sets
   colours, shows a status colour, or blinks for a notification.
 - **Unlocking** (only needed for the matrix tester or `QK_BOOT`): hold the two

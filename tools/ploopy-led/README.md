@@ -17,6 +17,8 @@ ploopy-led color white --slot click      # ...this color
 ploopy-led click only                    # dark, lit only while clicking
 ploopy-led click bright                  # same color, full brightness while clicking
 ploopy-led click off
+ploopy-led move on                       # lit while the ball moves (off: 'move off')
+ploopy-led color cyan --slot move        # ...in this color
 ploopy-led brightness 50                 # brightness in percent, saved
 ploopy-led timeout 30                    # LEDs dark after 30 idle minutes (0 = never)
 ploopy-led off | on                      # what the screen lock does
@@ -41,12 +43,18 @@ or the brightness button on the control layer.
 10, 0 = never). Saved; without a number it shows the current setting.
 
 `--slot` picks which color `color` changes: `right`, `left`, `control`,
-`gesture`, `click`, `drag` (while drag scrolling), or `current` (the active
-base layer, the default).
+`gesture`, `click`, `drag` (while drag scrolling), `move` (while the ball
+moves, with `move on`), or `current` (the active base layer, the default).
 
 `click` sets what the LEDs do while a button is held (at least 150 ms, so a
 quick click shows). It is saved. For `bright` to make a difference, set the normal brightness below
 100%.
+
+`move on` shows the move color (default orange) while the ball moves and for a
+second after it stops. In `click only` mode that lights the otherwise dark
+LEDs; in the other modes it replaces the layer color while moving. Clicking,
+drag scroll and the gesture key still show their own colors. Saved; off by
+default.
 
 `bootloader` restarts the A+ into flash mode, the same as holding the
 bottom-left button while plugging it in: the `RPI-RP2` drive appears and you

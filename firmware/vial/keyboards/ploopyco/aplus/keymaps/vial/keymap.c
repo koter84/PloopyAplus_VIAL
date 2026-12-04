@@ -61,6 +61,7 @@ uint32_t last_scroll_time = 0;
 static rgblight_segment_t righty_nav_layer_colour[] =       RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
 static rgblight_segment_t lefty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
 static rgblight_segment_t control_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
+static rgblight_segment_t move_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_ORANGE} );  /* While the ball moves. */
 static rgblight_segment_t click_layer_colour[] =            RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_ORANGE} );  /* Shown while clicking. */
 static rgblight_segment_t drag_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* While drag scrolling. */
 static rgblight_segment_t gesture_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
@@ -73,6 +74,7 @@ const rgblight_segment_t* const PROGMEM my_rgb_layers[] = RGBLIGHT_LAYERS_LIST(
     righty_nav_layer_colour,
     lefty_nav_layer_colour,
     control_layer_colour,
+    move_layer_colour,
     click_layer_colour,
     drag_layer_colour,
     gesture_layer_colour,
@@ -85,6 +87,7 @@ enum {
     RIGHTY_NAV_LAYER_COLOUR = 0,
     LEFTY_NAV_LAYER_COLOUR,
     CONTROL_LAYER_COLOUR,
+    MOVE_LAYER_COLOUR,
     CLICK_LAYER_COLOUR,
     DRAG_LAYER_COLOUR,
     GESTURE_LAYER_COLOUR,
@@ -101,12 +104,13 @@ enum {
     LED_SLOT_GESTURE,
     LED_SLOT_CLICK,
     LED_SLOT_DRAG,
+    LED_SLOT_MOVE,
     NUM_LED_SLOTS
 };
 
 static rgblight_segment_t *const led_slot_segment[NUM_LED_SLOTS] = {
     lefty_nav_layer_colour, righty_nav_layer_colour, control_layer_colour, gesture_layer_colour,
-    click_layer_colour, drag_layer_colour,
+    click_layer_colour, drag_layer_colour, move_layer_colour,
 };
 
 /* What the LEDs do when a button is pressed. Cycled with the LED Click key.
@@ -121,6 +125,11 @@ enum {
 };
 #define LED_CLICK_MIN_MS 150
 
+/* Move lighting ('ploopy-led move on'): the move colour shows while the ball
+   moves and this long after it stops. In "only on click" mode it also lights
+   the otherwise dark LEDs. */
+#define LED_MOVE_HOLD_MS 1000
+
 /* Default hue/sat per slot. */
 static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 66,  240 },   /* Left-handed: green    (HSV_NAVGREEN)      */
@@ -129,6 +138,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 10,  250 },   /* Gesture: Ploopy's     (HSV_GESTUREYELLOW) */
     { 21,  255 },   /* Click: orange         (HSV_ORANGE)        */
     { 0,   0   },   /* Drag scroll: white                        */
+    { 21,  255 },   /* Ball moving: orange   (HSV_ORANGE)        */
 };
 
 #define LED_DEFAULT_BRIGHTNESS RGBLIGHT_LIMIT_VAL   /* 100%. */
@@ -155,7 +165,8 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
    0x03 COLOUR    [slot, hue, sat] Set a layer colour, as Vial's colour picker
                                    does, and save it. Slot 0 left-handed,
                                    1 right-handed, 2 control, 3 gesture,
-                                   4 click, 0xFF the active base layer.
+                                   4 click, 5 drag scroll, 6 ball moving,
+                                   0xFF the active base layer.
    0x04 OVERRIDE  [on, hue, sat]   Show this colour instead of the layer
                                    colours (e.g. a status light) until turned
                                    off. Respects idle/lock/off. Not saved.
@@ -165,7 +176,12 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
                                    until the A+ is used or BLINK_STOP.
    0x06 BLINK_STOP
    0x07 CLICK     [mode]           Click lighting: 0 off, 1 click colour,
-                                   2 only on click, 3 brighter. Saved. */
+                                   2 only on click, 3 brighter. Saved.
+   0x08 TIMEOUT   [set?, minutes]  Idle timeout, 0 = never. Saved.
+   0x09 VERSION   -> [date (4, big-endian), git hash...]
+   0x0A BOOTLOADER ["BOOT"]
+   0x0B MOVE      [set?, on]       Move lighting on/off. Saved.
+   GET also returns [5] = timeout minutes, [6] = move lighting. */
 #define ID_APLUS_LED_CMD        0x50
 #define APLUS_LED_SET_HOST      0x01
 #define APLUS_LED_GET           0x02
@@ -177,6 +193,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
 #define APLUS_LED_IDLE_TIMEOUT  0x08
 #define APLUS_LED_VERSION       0x09
 #define APLUS_LED_BOOTLOADER    0x0A   /* ["BOOT"]: restart into the RP2040 bootloader. */
+#define APLUS_LED_MOVE          0x0B
 #define APLUS_LED_SLOT_CURRENT  0xFF
 
  /* Persistent settings. See eeconfig_init_user() for default values. */
@@ -192,8 +209,14 @@ typedef union {
     bool    vertical_smooth :1;            /* 0 = notched (default), 1 = smooth hi-res. */
     bool    horizontal_smooth :1;          /* 0 = notched (default), 1 = smooth hi-res. */
     uint8_t scroll_speed_idx :2;           /* Index into scroll_speed_table; 0 = 2x (default). */
+    uint32_t led_click_mode :2;            /* LED_CLICK_*. */
+    uint32_t led_move :1;                  /* Move lighting. */
+    uint32_t leds_off :1;                  /* "All Off" chosen in Vial. */
+    uint32_t led_layout_v2 :1;             /* persistent_t has the move colour (see migrate_led_layout). */
   };
 } user_config_t;
+
+_Static_assert(sizeof(user_config_t) == 4, "user_config_t must stay 32 bits");
 
 /* Everything saved to EEPROM, kept in QMK's user data block (EECONFIG_USER_DATA_SIZE
    in config.h). With a data block enabled, QMK uses the old 32-bit user
@@ -201,11 +224,11 @@ typedef union {
 typedef struct {
     uint32_t user_config_raw;
     uint8_t  led_brightness;               /* rgblight value, 0-255. */
-    uint8_t  leds_on;                      /* 0 = "All Off" chosen in Vial. */
     uint8_t  led_colour[NUM_LED_SLOTS][2]; /* hue, sat per slot. */
     uint8_t  led_idle_minutes;             /* Idle timeout, 0 = never. */
-    uint8_t  led_click_mode;               /* LED_CLICK_*. */
 } persistent_t;
+/* The block can't grow: the Vial keymap is stored right after it. */
+_Static_assert(sizeof(persistent_t) == 20, "persistent_t must stay 20 bytes");
 
 _Static_assert(sizeof(persistent_t) <= EECONFIG_USER_DATA_SIZE, "Increase EECONFIG_USER_DATA_SIZE");
 
@@ -228,6 +251,10 @@ static uint32_t last_activity  = 0;
 static uint8_t  led_click_held  = 0;       /* Buttons held down right now. */
 static bool     led_click_shown = false;
 static uint32_t led_click_timer = 0;       /* Last press. */
+
+/* Move lighting. */
+static bool     led_move_shown  = false;
+static uint32_t led_move_timer  = 0;       /* Last ball movement. */
 
 /* Host tool colour override and notification blink (not saved). */
 static bool     led_override     = false;
@@ -260,8 +287,8 @@ static void save_user_config(void) {
 }
 static void save_led_config(void) {
     led_save_pending = false;
-    eeconfig_update_user_datablock(&persist.led_brightness, offsetof(persistent_t, led_brightness),
-                                   sizeof(persistent_t) - offsetof(persistent_t, led_brightness));
+    persist.user_config_raw = user_config.raw;   /* Some LED settings live there. */
+    eeconfig_update_user_datablock(&persist, 0, sizeof(persist));
 }
 static void schedule_led_save(void) {
     led_save_pending = true;
@@ -276,11 +303,12 @@ static void apply_led_config(void) {
     }
     /* Layers keep the base value (RGBLIGHT_LAYERS_RETAIN_VAL), so this is the
        brightness of every colour; 0 turns them all off. */
-    bool dark = !persist.leds_on || led_manual_off || led_idle_off || led_host_off;
-    uint8_t click_mode = persist.led_click_mode;
+    bool dark = user_config.leds_off || led_manual_off || led_idle_off || led_host_off;
+    uint8_t click_mode = user_config.led_click_mode;
     bool clicking = led_click_shown && click_mode != LED_CLICK_OFF;
+    bool moving = led_move_shown && user_config.led_move;
     uint8_t val;
-    if( dark || (click_mode == LED_CLICK_ONLY && !clicking && !is_drag_scroll) ) {
+    if( dark || (click_mode == LED_CLICK_ONLY && !clicking && !is_drag_scroll && !moving) ) {
         val = 0;
     }
     else if( clicking && click_mode == LED_CLICK_BRIGHT ) {
@@ -291,6 +319,7 @@ static void apply_led_config(void) {
     }
     rgblight_set_layer_state(CLICK_LAYER_COLOUR,
                              clicking && (click_mode == LED_CLICK_COLOUR || click_mode == LED_CLICK_ONLY));
+    rgblight_set_layer_state(MOVE_LAYER_COLOUR, moving);
 
     /* The host layer sits on top of the layer colours. A notification blink
        shows even when the LEDs are dark, at a visible brightness. */
@@ -337,7 +366,7 @@ static void led_click_event(bool pressed) {
         led_click_timer = timer_read32();
         if (!led_click_shown) {
             led_click_shown = true;
-            if (persist.led_click_mode != LED_CLICK_OFF) {
+            if (user_config.led_click_mode != LED_CLICK_OFF) {
                 apply_led_config();
             }
         }
@@ -352,7 +381,29 @@ static void led_click_event(bool pressed) {
 static void led_click_task(void) {
     if (led_click_shown && led_click_held == 0 && timer_elapsed32(led_click_timer) >= LED_CLICK_MIN_MS) {
         led_click_shown = false;
-        if (persist.led_click_mode != LED_CLICK_OFF) {
+        if (user_config.led_click_mode != LED_CLICK_OFF) {
+            apply_led_config();
+        }
+    }
+}
+
+/* The ball moved: show the move colour. */
+static void led_move_event(void) {
+    led_move_timer = timer_read32();
+    if (!led_move_shown) {
+        led_move_shown = true;
+        if (user_config.led_move) {
+            apply_led_config();
+        }
+    }
+}
+
+/* Called from housekeeping: end the move lighting LED_MOVE_HOLD_MS after the
+   ball stops. */
+static void led_move_task(void) {
+    if (led_move_shown && timer_elapsed32(led_move_timer) >= LED_MOVE_HOLD_MS) {
+        led_move_shown = false;
+        if (user_config.led_move) {
             apply_led_config();
         }
     }
@@ -410,7 +461,7 @@ static void cycle_active_led_colour(void) {
     uint8_t layer;
     rgblight_segment_t *segment;
 
-    if (!persist.leds_on ||
+    if (user_config.leds_off ||
         (mouse_led_change_started && timer_elapsed32(last_mouse_led_change) < MOUSE_LED_CHANGE_INTERVAL_MS)) {
         return;
     }
@@ -440,10 +491,29 @@ static void cycle_active_led_colour(void) {
 
 static void led_config_defaults(void) {
     persist.led_brightness = LED_DEFAULT_BRIGHTNESS;
-    persist.leds_on        = true;
     memcpy(persist.led_colour, led_slot_default, sizeof(persist.led_colour));
     persist.led_idle_minutes = LED_IDLE_DEFAULT_MINUTES;
-    persist.led_click_mode = LED_CLICK_ONLY;   /* Dark, lit (orange) only while clicking. */
+    user_config.leds_off       = false;
+    user_config.led_click_mode = LED_CLICK_ONLY;   /* Dark, lit (orange) only while clicking. */
+    user_config.led_move       = false;
+    user_config.led_layout_v2  = true;
+}
+
+/* Builds before the move colour kept leds_on and the click mode as bytes in
+   persistent_t: [4] brightness, [5] leds_on, [6..17] six colours, [18] idle
+   minutes, [19] click mode. Move them to user_config, keeping every setting. */
+static void migrate_led_layout(void) {
+    uint8_t old[sizeof(persist)];
+    memcpy(old, &persist, sizeof(old));
+    user_config.leds_off       = (old[5] == 0);
+    user_config.led_click_mode = old[19] < NUM_LED_CLICK_MODES ? old[19] : LED_CLICK_OFF;
+    user_config.led_move       = false;
+    user_config.led_layout_v2  = true;
+    memmove(persist.led_colour, &old[6], LED_SLOT_MOVE * 2);
+    persist.led_colour[LED_SLOT_MOVE][0] = led_slot_default[LED_SLOT_MOVE][0];
+    persist.led_colour[LED_SLOT_MOVE][1] = led_slot_default[LED_SLOT_MOVE][1];
+    persist.led_idle_minutes = old[18];
+    save_led_config();
 }
 
 /* Custom keycodes. These start at QK_KB_2 (right after ploopyco.c's DPI_CONFIG
@@ -751,9 +821,9 @@ void eeconfig_init_user(void) {
     user_config.horizontal_smooth = false;
     user_config.drag_scroll_mode = true;            // Press to toggle on/off.
     user_config.config_version = USER_CONFIG_VERSION;
-    persist.user_config_raw = user_config.raw;
 
     led_config_defaults();                          // Stock colours, full brightness.
+    persist.user_config_raw = user_config.raw;
 
     eeconfig_update_user_datablock(&persist, 0, sizeof(persist));
 }
@@ -816,8 +886,8 @@ void keyboard_post_init_user(void) {
     if( user_config.config_version != USER_CONFIG_VERSION ) {
         eeconfig_init_user();
     }
-    if( persist.led_click_mode >= NUM_LED_CLICK_MODES ) {
-        persist.led_click_mode = LED_CLICK_OFF;
+    else if( !user_config.led_layout_v2 ) {
+        migrate_led_layout();
     }
     /* The Vial keymap now matches this build (kept, or just reset to the
        defaults by VIA); remember that for the next update. */
@@ -984,8 +1054,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                If the LEDs were switched off in Vial, turn them back on. */
             if (record->event.pressed) {
                 uint8_t step = persist.led_brightness / RGBLIGHT_VAL_STEP;   /* 0-4 */
-                if( !persist.leds_on ) {
-                    persist.leds_on = true;
+                if( user_config.leds_off ) {
+                    user_config.leds_off = false;
                     if( step == 0 ) step = 1;
                 }
                 else {
@@ -1250,6 +1320,7 @@ report_mouse_t pointing_device_task_user(report_mouse_t mouse_report) {
 
     if (mouse_report.x != 0 || mouse_report.y != 0) {
         led_note_activity();
+        led_move_event();
 #ifdef LED_CYCLE_ON_MOVE
         cycle_active_led_colour();
 #endif
@@ -1274,8 +1345,12 @@ static uint8_t current_led_slot(void) {
     if( layer_state_is(LAYER_CONTROL) ) {
         return LED_SLOT_CONTROL;
     }
+    /* Moving the ball to use the colour picker shows the move colour. */
+    if( user_config.led_move ) {
+        return LED_SLOT_MOVE;
+    }
     /* Only the click colour is ever seen in "only on click" mode. */
-    if( persist.led_click_mode == LED_CLICK_ONLY ) {
+    if( user_config.led_click_mode == LED_CLICK_ONLY ) {
         return LED_SLOT_CLICK;
     }
     return user_config.left_handed ? LED_SLOT_LEFT : LED_SLOT_RIGHT;
@@ -1293,7 +1368,7 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     value_data[0] = persist.led_brightness;
                     break;
                 case id_qmk_rgblight_effect:
-                    value_data[0] = persist.leds_on ? RGBLIGHT_MODE_STATIC_LIGHT : 0;
+                    value_data[0] = user_config.leds_off ? 0 : RGBLIGHT_MODE_STATIC_LIGHT;
                     break;
                 case id_qmk_rgblight_effect_speed:
                     value_data[0] = 0;
@@ -1317,7 +1392,7 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     break;
                 case id_qmk_rgblight_effect:
                     /* "All Off" switches the LEDs off; every other effect is solid. */
-                    persist.leds_on = (value_data[0] != 0);
+                    user_config.leds_off = (value_data[0] == 0);
                     break;
                 case id_qmk_rgblight_effect_speed:
                     return;   /* No animated effects. */
@@ -1361,11 +1436,12 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                 }
                 case APLUS_LED_GET:
                     value_data[0] = led_host_off;
-                    value_data[1] = !persist.leds_on || led_manual_off || led_idle_off || led_host_off;
+                    value_data[1] = user_config.leds_off || led_manual_off || led_idle_off || led_host_off;
                     value_data[2] = led_override;
                     value_data[3] = led_blinking;
-                    value_data[4] = persist.led_click_mode;
+                    value_data[4] = user_config.led_click_mode;
                     value_data[5] = persist.led_idle_minutes;
+                    value_data[6] = user_config.led_move;
                     return;
                 case APLUS_LED_SET_COLOUR: {
                     uint8_t slot = value_data[0];
@@ -1402,11 +1478,20 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     return;
                 case APLUS_LED_CLICK_MODE:
                     if( value_data[0] < NUM_LED_CLICK_MODES ) {
-                        persist.led_click_mode = value_data[0];
+                        user_config.led_click_mode = value_data[0];
                         apply_led_config();
                         schedule_led_save();
                     }
-                    value_data[0] = persist.led_click_mode;
+                    value_data[0] = user_config.led_click_mode;
+                    return;
+                case APLUS_LED_MOVE:
+                    /* [set?, on]; replies with the current setting. */
+                    if( value_data[0] ) {
+                        user_config.led_move = (value_data[1] != 0);
+                        apply_led_config();
+                        schedule_led_save();
+                    }
+                    value_data[1] = user_config.led_move;
                     return;
                 case APLUS_LED_IDLE_TIMEOUT:
                     /* [set?, minutes]; replies with the current minutes. */
@@ -1465,6 +1550,7 @@ void housekeeping_task_user(void) {
     led_idle_task();
     led_blink_task();
     led_click_task();
+    led_move_task();
     led_drag_task();
     bootloader_task();
 }

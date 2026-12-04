@@ -22,6 +22,8 @@ Examples:
   ploopy-led click only                  LEDs only light up while clicking
   ploopy-led click bright                same color, full brightness while clicking
   ploopy-led click off
+  ploopy-led move on                     LEDs light up while the ball moves
+  ploopy-led color cyan --slot move      the color shown while moving
   ploopy-led brightness 50               brightness in percent (saved)
   ploopy-led timeout 10                  LEDs dark after 10 idle minutes (0 = never)
   ploopy-led off | on                    same as the screen lock does
@@ -60,6 +62,7 @@ SUB_CLICK = 0x07
 SUB_TIMEOUT = 0x08
 SUB_VERSION = 0x09
 SUB_BOOTLOADER = 0x0A
+SUB_MOVE = 0x0B
 
 # Vial's own lighting commands (the same ones its Lighting tab sends).
 LIGHTING_SET = 0x07
@@ -69,7 +72,8 @@ RGBLIGHT_BRIGHTNESS = 0x80
 CLICK_MODES = {"off": 0, "color": 1, "only": 2, "bright": 3}
 CLICK_NAMES = ["off", "color", "only", "bright"]
 
-SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "click": 4, "drag": 5, "current": 0xFF}
+SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "click": 4, "drag": 5, "move": 6,
+         "current": 0xFF}
 
 # Hue/saturation on QMK's 0-255 scale (as QMK's HSV_* colors).
 COLORS = {
@@ -217,7 +221,7 @@ def status():
         print(f"{path}: LEDs {'dark' if r[3] else 'lit'}, brightness {pct}, lock-off {yn(r[2])}, "
               f"override {yn(r[4])}, blinking {yn(r[5])}, "
               f"click {CLICK_NAMES[r[6]] if r[6] < len(CLICK_NAMES) else r[6]}, "
-              f"timeout {f'{r[7]} min' if r[7] else 'never'}")
+              f"timeout {f'{r[7]} min' if r[7] else 'never'}, move {'on' if r[8] else 'off'}")
     return 0
 
 
@@ -396,6 +400,9 @@ def main():
     k.add_argument("mode", choices=["off", "color", "only", "bright"],
                    help="off; color: click color while clicking; only: dark except "
                         "while clicking; bright: full brightness while clicking")
+    m = sub.add_parser("move", help="light the LEDs while the ball moves (saved)")
+    m.add_argument("state", choices=["on", "off"], nargs="?",
+                   help="leave out to show the current setting")
     br = sub.add_parser("brightness", help="LED brightness in percent (saved)")
     br.add_argument("percent", type=int, nargs="?",
                     help="0-100; leave out to show the current brightness")
@@ -428,6 +435,10 @@ def main():
         return send_all([CMD, SUB_BLINK, *a.color, a.count, a.on // 10, a.off // 10])
     if a.cmd == "click":
         return send_all([CMD, SUB_CLICK, CLICK_MODES[a.mode]])
+    if a.cmd == "move":
+        if a.state is None:
+            return status()
+        return send_all([CMD, SUB_MOVE, 1, int(a.state == "on")])
     if a.cmd == "brightness":
         if a.percent is None:
             return status()

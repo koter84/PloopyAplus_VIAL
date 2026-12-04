@@ -21,10 +21,15 @@
    lighting commands itself instead of QMK's stock rgblight handler. */
 #define VIA_CUSTOM_LIGHTING_ENABLE
 
+/* Nine colour layers in keymap.c (QMK's default limit is 8). */
+#define RGBLIGHT_MAX_LAYERS 16
+
 /* Storage for the settings and per-layer LED colours (see persistent_t). */
 #define EECONFIG_USER_DATA_SIZE 20
 /* Bump when persistent_t's layout changes: the saved settings then reset to
-   the defaults once. (QMK's default version is just the size.) */
+   the defaults once. (QMK's default version is just the size.) The size
+   can't change without moving the Vial keymap stored after it; see
+   migrate_led_layout() in keymap.c for changing the layout in place. */
 #define EECONFIG_USER_DATA_VERSION 0x00030014
 
 /* Firmware version, filled in by build.sh (version_info.h is generated in the
