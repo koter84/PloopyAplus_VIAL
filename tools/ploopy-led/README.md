@@ -12,6 +12,12 @@ ploopy-led override off
 ploopy-led blink yellow -n 3             # blink 3x, then back to normal
 ploopy-led blink red -n 0                # blink until you use the A+ (or 'ploopy-led stop')
 ploopy-led blink '#00ffff' -n 5 --on 100 --off 400
+ploopy-led click colour                  # other colour while clicking
+ploopy-led color white --slot click      # ...this colour
+ploopy-led click only                    # dark, lit only while clicking
+ploopy-led click bright                  # same colour, full brightness while clicking
+ploopy-led click off
+ploopy-led timeout 30                    # LEDs dark after 30 idle minutes (0 = never)
 ploopy-led off | on                      # what the screen lock does
 ploopy-led status
 ```
@@ -27,8 +33,15 @@ Colours can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 | `override` | no, gone after a replug | stays dark |
 | `blink` | no | **blinks anyway**, so you see the notification |
 
+`timeout` sets after how many minutes without use the LEDs go dark (default
+10, 0 = never). Saved; without a number it shows the current setting.
+
 `--slot` picks which colour `color` changes: `right`, `left`, `control`,
-`gesture`, or `current` (the active base layer, the default).
+`gesture`, `click`, or `current` (the active base layer, the default).
+
+`click` sets what the LEDs do while a button is held (at least 150 ms, so a
+quick click shows). It is saved. For `bright` to make a difference, set the normal brightness below
+100%.
 
 ## Examples
 

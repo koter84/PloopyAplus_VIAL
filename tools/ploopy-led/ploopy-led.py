@@ -18,6 +18,11 @@ Examples:
   ploopy-led blink yellow -n 3           blink 3 times, then back to normal
   ploopy-led blink red -n 0              blink until the A+ is used (or 'stop')
   ploopy-led stop
+  ploopy-led click colour                other colour while clicking (see --slot click)
+  ploopy-led click only                  LEDs only light up while clicking
+  ploopy-led click bright                same colour, full brightness while clicking
+  ploopy-led click off
+  ploopy-led timeout 10                  LEDs dark after 10 idle minutes (0 = never)
   ploopy-led off | on                    same as the screen lock does
   ploopy-led status
   ploopy-led watch-lock                  LEDs off while the session is locked
@@ -44,8 +49,13 @@ SUB_COLOUR = 0x03
 SUB_OVERRIDE = 0x04
 SUB_BLINK = 0x05
 SUB_BLINK_STOP = 0x06
+SUB_CLICK = 0x07
+SUB_TIMEOUT = 0x08
 
-SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "current": 0xFF}
+CLICK_MODES = {"off": 0, "colour": 1, "color": 1, "only": 2, "bright": 3}
+CLICK_NAMES = ["off", "colour", "only", "bright"]
+
+SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "click": 4, "current": 0xFF}
 
 # Hue/saturation on QMK's 0-255 scale (as QMK's HSV_* colours).
 COLOURS = {
@@ -187,7 +197,9 @@ def status():
             continue
         yn = lambda b: "yes" if b else "no"
         print(f"{path}: LEDs {'dark' if r[3] else 'lit'}, lock-off {yn(r[2])}, "
-              f"override {yn(r[4])}, blinking {yn(r[5])}")
+              f"override {yn(r[4])}, blinking {yn(r[5])}, "
+              f"click {CLICK_NAMES[r[6]] if r[6] < len(CLICK_NAMES) else r[6]}, "
+              f"timeout {f'{r[7]} min' if r[7] else 'never'}")
     return 0
 
 
@@ -220,6 +232,13 @@ def main():
     b.add_argument("--off", type=ms_arg, default=250, metavar="MS", help="dark time (default 250)")
 
     sub.add_parser("stop", help="stop blinking")
+    k = sub.add_parser("click", help="what the LEDs do on a click (saved)")
+    k.add_argument("mode", choices=["off", "colour", "color", "only", "bright"],
+                   help="off; colour: click colour while clicking; only: dark except "
+                        "while clicking; bright: full brightness while clicking")
+    t = sub.add_parser("timeout", help="LEDs dark after this many idle minutes (saved)")
+    t.add_argument("minutes", type=int, nargs="?",
+                   help="0-255, 0 = never; leave out to show the current timeout")
     sub.add_parser("off", help="LEDs off, as when the screen is locked (not saved)")
     sub.add_parser("on", help="undo 'off'")
     sub.add_parser("status", help="show the LED state")
@@ -241,6 +260,14 @@ def main():
         if not 0 <= a.count <= 255:
             p.error("--count must be 0-255")
         return send_all([CMD, SUB_BLINK, *a.colour, a.count, a.on // 10, a.off // 10])
+    if a.cmd == "click":
+        return send_all([CMD, SUB_CLICK, CLICK_MODES[a.mode]])
+    if a.cmd == "timeout":
+        if a.minutes is None:
+            return status()
+        if not 0 <= a.minutes <= 255:
+            p.error("minutes must be 0-255")
+        return send_all([CMD, SUB_TIMEOUT, 1, a.minutes])
     if a.cmd == "stop":
         return send_all([CMD, SUB_BLINK_STOP])
     if a.cmd in ("off", "on"):

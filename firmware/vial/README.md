@@ -141,19 +141,24 @@ bigger storage area.
 ## LEDs off when not in use
 
 - **Idle timeout:** the LEDs go dark after 10 minutes without use (ball,
-  buttons, wheels) and come back on at the next use. The **LED Timeout**
-  keycode (User tab) cycles never → 1 → 5 → 10 → 30 → 60 minutes; the LEDs
-  blink 1–6 times. Saved.
+  buttons, wheels) and come back on at the next use. Change it with
+  `ploopy-led timeout <minutes>` (0 = never). Saved.
 - **LED On/Off** keycode (User tab): off until pressed again. Not saved.
+- **Click lighting**, set with `ploopy-led click off|colour|only|bright`
+  (saved): nothing special, the click colour while a button is held, dark
+  except while clicking, or full brightness while clicking. It lasts at least
+  150 ms. The click colour (default white) is set with Vial's colour picker
+  in "only" mode, or `ploopy-led color <colour> --slot click`.
 - **Computer locked:** `ploopy-led watch-lock` from
   [`tools/ploopy-led`](../../tools/ploopy-led/) turns them off on lock and
   back on on unlock. Not saved.
 
 The host tool uses raw HID command `0x50` (sub-commands documented above
 `ID_APLUS_LED_CMD` in `keymap.c`): lock on/off, status, set a layer colour
-(saved), a temporary colour override and a notification blink.
-- Neither keycode is on a layer by default (every button is taken); put them
-  wherever you like, for example on a free layer or instead of Drag Scroll.
+(saved), a temporary colour override, a notification blink, the click
+lighting and the idle timeout.
+- The LED On/Off keycode is not on a layer by default (every button is
+  taken); put it wherever you like, for example instead of Drag Scroll.
 
 ## Mouse gesture layer (layer 3)
 

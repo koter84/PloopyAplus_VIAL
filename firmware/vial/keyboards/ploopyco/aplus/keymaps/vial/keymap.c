@@ -61,6 +61,7 @@ uint32_t last_scroll_time = 0;
 static rgblight_segment_t righty_nav_layer_colour[] =       RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
 static rgblight_segment_t lefty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
 static rgblight_segment_t control_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
+static rgblight_segment_t click_layer_colour[] =            RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Shown while clicking. */
 static rgblight_segment_t gesture_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
 static rgblight_segment_t host_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Set by the host tool. */
 const rgblight_segment_t PROGMEM option_changed_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
@@ -71,6 +72,7 @@ const rgblight_segment_t* const PROGMEM my_rgb_layers[] = RGBLIGHT_LAYERS_LIST(
     righty_nav_layer_colour,
     lefty_nav_layer_colour,
     control_layer_colour,
+    click_layer_colour,
     gesture_layer_colour,
     host_layer_colour,
     option_changed_layer_colour
@@ -81,6 +83,7 @@ enum {
     RIGHTY_NAV_LAYER_COLOUR = 0,
     LEFTY_NAV_LAYER_COLOUR,
     CONTROL_LAYER_COLOUR,
+    CLICK_LAYER_COLOUR,
     GESTURE_LAYER_COLOUR,
     HOST_LAYER_COLOUR,
     OPTION_CHANGED_LAYER_COLOUR,
@@ -93,12 +96,26 @@ enum {
     LED_SLOT_RIGHT,
     LED_SLOT_CONTROL,
     LED_SLOT_GESTURE,
+    LED_SLOT_CLICK,
     NUM_LED_SLOTS
 };
 
 static rgblight_segment_t *const led_slot_segment[NUM_LED_SLOTS] = {
     lefty_nav_layer_colour, righty_nav_layer_colour, control_layer_colour, gesture_layer_colour,
+    click_layer_colour,
 };
+
+/* What the LEDs do when a button is pressed. Cycled with the LED Click key.
+   The LEDs stay that way while the button is held, and at least
+   LED_CLICK_MIN_MS so a quick click is visible. */
+enum {
+    LED_CLICK_OFF = 0,  /* Nothing special (default). */
+    LED_CLICK_COLOUR,   /* Click colour while clicking. */
+    LED_CLICK_ONLY,     /* Dark, lit in the click colour only while clicking. */
+    LED_CLICK_BRIGHT,   /* Same colour, full brightness while clicking. */
+    NUM_LED_CLICK_MODES
+};
+#define LED_CLICK_MIN_MS 150
 
 /* Default hue/sat per slot. */
 static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
@@ -106,6 +123,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 180, 220 },   /* Right-handed: blue    (HSV_NAVBLUE)       */
     { 0,   255 },   /* Control: red          (HSV_RED)           */
     { 10,  250 },   /* Gesture: Ploopy's     (HSV_GESTUREYELLOW) */
+    { 0,   0   },   /* Click: white                              */
 };
 
 #define LED_DEFAULT_BRIGHTNESS (RGBLIGHT_VAL_STEP * 4)
@@ -117,12 +135,10 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
    it drifts away from the colours chosen in Vial; define to turn it back on. */
 // #define LED_CYCLE_ON_MOVE
 
-/* LED idle timeout: the LEDs go dark after this long without the A+ being
-   used (ball, buttons, wheels) and come back on at the next use. The LED
-   Timeout keycode cycles through these; 0 = never. Saved. */
-static const uint8_t led_idle_minutes[] = { 0, 1, 5, 10, 30, 60 };
-#define NUM_LED_IDLE_OPTIONS (sizeof(led_idle_minutes) / sizeof(led_idle_minutes[0]))
-#define LED_IDLE_DEFAULT_IDX 3   /* 10 minutes. */
+/* LED idle timeout in minutes: the LEDs go dark after this long without the
+   A+ being used (ball, buttons, wheels) and come back on at the next use.
+   0 = never. Set with 'ploopy-led timeout'. Saved. */
+#define LED_IDLE_DEFAULT_MINUTES 10
 
 /* Raw HID LED commands for the host tool (tools/ploopy-led). Every request is
    [0x50, sub-command, args...]; the reply echoes it with results filled in.
@@ -130,11 +146,11 @@ static const uint8_t led_idle_minutes[] = { 0, 1, 5, 10, 30, 60 };
 
    0x01 LOCK      [off]            LEDs off while the computer is locked (1) or
                                    back on (0). Not saved.
-   0x02 GET       -> [lock_off, dark, override_on, blinking]
+   0x02 GET       -> [lock_off, dark, override_on, blinking, click_mode]
    0x03 COLOUR    [slot, hue, sat] Set a layer colour, as Vial's colour picker
                                    does, and save it. Slot 0 left-handed,
                                    1 right-handed, 2 control, 3 gesture,
-                                   0xFF the active base layer.
+                                   4 click, 0xFF the active base layer.
    0x04 OVERRIDE  [on, hue, sat]   Show this colour instead of the layer
                                    colours (e.g. a status light) until turned
                                    off. Respects idle/lock/off. Not saved.
@@ -142,7 +158,9 @@ static const uint8_t led_idle_minutes[] = { 0, 1, 5, 10, 30, 60 };
                                    Blink a colour, also when the LEDs are
                                    dark, then return to normal. count 0 =
                                    until the A+ is used or BLINK_STOP.
-   0x06 BLINK_STOP */
+   0x06 BLINK_STOP
+   0x07 CLICK     [mode]           Click lighting: 0 off, 1 click colour,
+                                   2 only on click, 3 brighter. Saved. */
 #define ID_APLUS_LED_CMD        0x50
 #define APLUS_LED_SET_HOST      0x01
 #define APLUS_LED_GET           0x02
@@ -150,6 +168,8 @@ static const uint8_t led_idle_minutes[] = { 0, 1, 5, 10, 30, 60 };
 #define APLUS_LED_OVERRIDE      0x04
 #define APLUS_LED_BLINK         0x05
 #define APLUS_LED_BLINK_STOP    0x06
+#define APLUS_LED_CLICK_MODE    0x07
+#define APLUS_LED_IDLE_TIMEOUT  0x08
 #define APLUS_LED_SLOT_CURRENT  0xFF
 
  /* Persistent settings. See eeconfig_init_user() for default values. */
@@ -176,7 +196,8 @@ typedef struct {
     uint8_t  led_brightness;               /* rgblight value, 0-255. */
     uint8_t  leds_on;                      /* 0 = "All Off" chosen in Vial. */
     uint8_t  led_colour[NUM_LED_SLOTS][2]; /* hue, sat per slot. */
-    uint8_t  led_idle_idx;                 /* Index into led_idle_minutes. */
+    uint8_t  led_idle_minutes;             /* Idle timeout, 0 = never. */
+    uint8_t  led_click_mode;               /* LED_CLICK_*. */
 } persistent_t;
 
 _Static_assert(sizeof(persistent_t) <= EECONFIG_USER_DATA_SIZE, "Increase EECONFIG_USER_DATA_SIZE");
@@ -195,6 +216,11 @@ static bool     led_manual_off = false;    /* LED On/Off key. */
 static bool     led_idle_off   = false;    /* Idle timeout reached. */
 static bool     led_host_off   = false;    /* Computer is locked (host tool). */
 static uint32_t last_activity  = 0;
+
+/* Click lighting (see LED_CLICK_*). */
+static uint8_t  led_click_held  = 0;       /* Buttons held down right now. */
+static bool     led_click_shown = false;
+static uint32_t led_click_timer = 0;       /* Last press. */
 
 /* Host tool colour override and notification blink (not saved). */
 static bool     led_override     = false;
@@ -237,7 +263,20 @@ static void apply_led_config(void) {
     /* Layers keep the base value (RGBLIGHT_LAYERS_RETAIN_VAL), so this is the
        brightness of every colour; 0 turns them all off. */
     bool dark = !persist.leds_on || led_manual_off || led_idle_off || led_host_off;
-    uint8_t val = dark ? 0 : persist.led_brightness;
+    uint8_t click_mode = persist.led_click_mode;
+    bool clicking = led_click_shown && click_mode != LED_CLICK_OFF;
+    uint8_t val;
+    if( dark || (click_mode == LED_CLICK_ONLY && !clicking) ) {
+        val = 0;
+    }
+    else if( clicking && click_mode == LED_CLICK_BRIGHT ) {
+        val = RGBLIGHT_LIMIT_VAL;
+    }
+    else {
+        val = persist.led_brightness;
+    }
+    rgblight_set_layer_state(CLICK_LAYER_COLOUR,
+                             clicking && (click_mode == LED_CLICK_COLOUR || click_mode == LED_CLICK_ONLY));
 
     /* The host layer sits on top of the layer colours. A notification blink
        shows even when the LEDs are dark, at a visible brightness. */
@@ -278,6 +317,33 @@ static void led_note_activity(void) {
 }
 
 /* Called from housekeeping: step the notification blink. */
+static void led_click_event(bool pressed) {
+    if (pressed) {
+        led_click_held++;
+        led_click_timer = timer_read32();
+        if (!led_click_shown) {
+            led_click_shown = true;
+            if (persist.led_click_mode != LED_CLICK_OFF) {
+                apply_led_config();
+            }
+        }
+    }
+    else if (led_click_held > 0) {
+        led_click_held--;
+    }
+}
+
+/* Called from housekeeping: end the click lighting once every button is up
+   and it has shown for at least LED_CLICK_MIN_MS. */
+static void led_click_task(void) {
+    if (led_click_shown && led_click_held == 0 && timer_elapsed32(led_click_timer) >= LED_CLICK_MIN_MS) {
+        led_click_shown = false;
+        if (persist.led_click_mode != LED_CLICK_OFF) {
+            apply_led_config();
+        }
+    }
+}
+
 static void led_blink_task(void) {
     if (!led_blinking ||
         timer_elapsed32(led_blink_timer) < (led_blink_lit ? led_blink_on_ms : led_blink_off_ms)) {
@@ -298,7 +364,7 @@ static void led_blink_task(void) {
 
 /* Called from housekeeping: darken the LEDs once the idle timeout passes. */
 static void led_idle_task(void) {
-    uint8_t minutes = led_idle_minutes[persist.led_idle_idx < NUM_LED_IDLE_OPTIONS ? persist.led_idle_idx : LED_IDLE_DEFAULT_IDX];
+    uint8_t minutes = persist.led_idle_minutes;
     if (!led_idle_off && minutes != 0 && timer_elapsed32(last_activity) > (uint32_t)minutes * 60000UL) {
         led_idle_off = true;
         apply_led_config();
@@ -342,7 +408,8 @@ static void led_config_defaults(void) {
     persist.led_brightness = LED_DEFAULT_BRIGHTNESS;
     persist.leds_on        = true;
     memcpy(persist.led_colour, led_slot_default, sizeof(persist.led_colour));
-    persist.led_idle_idx   = LED_IDLE_DEFAULT_IDX;
+    persist.led_idle_minutes = LED_IDLE_DEFAULT_MINUTES;
+    persist.led_click_mode = LED_CLICK_OFF;
 }
 
 /* Custom keycodes. These start at QK_KB_2 (right after ploopyco.c's DPI_CONFIG
@@ -372,9 +439,9 @@ enum my_keycodes {
   /* Cycle scroll speed 2x -> 3x -> 4x -> 1x (LEDs blink the multiplier). */
   PKC_SCROLL_SPEED,
   /* LEDs off / on until pressed again (not saved). */
-  PKC_LED_TOGGLE,
-  /* Cycle the LED idle timeout: never -> 1 -> 5 -> 10 -> 30 -> 60 min. */
-  PKC_LED_TIMEOUT
+  PKC_LED_TOGGLE
+  /* The idle timeout and click lighting are set from the computer with
+     tools/ploopy-led, not with keys. */
 };
 
 /* Scroll speed multipliers, relative to Ploopy's stock speed. Stored as an
@@ -699,6 +766,9 @@ void keyboard_post_init_user(void) {
     if( user_config.config_version != USER_CONFIG_VERSION ) {
         eeconfig_init_user();
     }
+    if( persist.led_click_mode >= NUM_LED_CLICK_MODES ) {
+        persist.led_click_mode = LED_CLICK_OFF;
+    }
 
     /* Set the startup layer based on handed-ness. Layer 0 (right-handed) is
        always on and is the default; layer 1 goes on top for left-handed. */
@@ -764,6 +834,7 @@ static void cycle_scroll_mode(bool vertical) {
 bool process_record_user(uint16_t keycode, keyrecord_t* record) {
     /* Any button counts as using the A+ (wakes LEDs from the idle timeout). */
     led_note_activity();
+    led_click_event(record->event.pressed);
 
     switch (keycode) {
         case PKC_TGL_MIRROR:
@@ -798,15 +869,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                     led_manual_off = true;
                 }
                 apply_led_config();
-            }
-            return false;
-        case PKC_LED_TIMEOUT:
-            if (record->event.pressed) {
-                persist.led_idle_idx = (persist.led_idle_idx + 1) % NUM_LED_IDLE_OPTIONS;
-                save_led_config();
-                /* 1 blink = never, 2 = 1 min, 3 = 5, 4 = 10, 5 = 30, 6 = 60 min. */
-                rgblight_blink_layer_repeat(OPTION_CHANGED_LAYER_COLOUR, OPTION_CHANGE_BLINK_TIMEOUT, persist.led_idle_idx + 1);
-                dprintf("LED idle timeout = %d min\n", led_idle_minutes[persist.led_idle_idx]);
             }
             return false;
         case PKC_SCROLL_SPEED:
@@ -1153,6 +1215,10 @@ static uint8_t current_led_slot(void) {
     if( layer_state_is(LAYER_CONTROL) ) {
         return LED_SLOT_CONTROL;
     }
+    /* Only the click colour is ever seen in "only on click" mode. */
+    if( persist.led_click_mode == LED_CLICK_ONLY ) {
+        return LED_SLOT_CLICK;
+    }
     return user_config.left_handed ? LED_SLOT_LEFT : LED_SLOT_RIGHT;
 }
 
@@ -1239,6 +1305,8 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     value_data[1] = !persist.leds_on || led_manual_off || led_idle_off || led_host_off;
                     value_data[2] = led_override;
                     value_data[3] = led_blinking;
+                    value_data[4] = persist.led_click_mode;
+                    value_data[5] = persist.led_idle_minutes;
                     return;
                 case APLUS_LED_SET_COLOUR: {
                     uint8_t slot = value_data[0];
@@ -1273,6 +1341,23 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     led_blink_timer   = timer_read32();
                     apply_led_config();
                     return;
+                case APLUS_LED_CLICK_MODE:
+                    if( value_data[0] < NUM_LED_CLICK_MODES ) {
+                        persist.led_click_mode = value_data[0];
+                        apply_led_config();
+                        schedule_led_save();
+                    }
+                    value_data[0] = persist.led_click_mode;
+                    return;
+                case APLUS_LED_IDLE_TIMEOUT:
+                    /* [set?, minutes]; replies with the current minutes. */
+                    if( value_data[0] ) {
+                        persist.led_idle_minutes = value_data[1];
+                        led_note_activity();
+                        schedule_led_save();
+                    }
+                    value_data[1] = persist.led_idle_minutes;
+                    return;
                 case APLUS_LED_BLINK_STOP:
                     if( led_blinking ) {
                         led_blinking = false;
@@ -1298,4 +1383,5 @@ void housekeeping_task_user(void) {
     }
     led_idle_task();
     led_blink_task();
+    led_click_task();
 }

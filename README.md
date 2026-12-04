@@ -82,12 +82,16 @@ and plug in the A+.
   save automatically after a moment.
 - **LEDs off when not in use:**
   - **Idle timeout:** after 10 minutes without use (ball, buttons, wheels) the
-    LEDs go dark, and they come back on as soon as you use the A+. Put the
-    **LED Timeout** key (User tab) on a button to cycle never → 1 → 5 → 10 → 30
-    → 60 min (1–6 blinks). The setting is saved.
+    LEDs go dark, and they come back on as soon as you use the A+. Change it
+    from your computer with `ploopy-led timeout <minutes>` (0 = never). Saved.
   - **LED On/Off** key (User tab): LEDs off until you press it again.
   - **Screen lock (Linux):** `ploopy-led watch-lock` turns them off while the
     session is locked.
+- **LEDs on click:** set from your computer with `ploopy-led click
+  off|colour|only|bright`: nothing special, click colour while clicking, lit
+  only while clicking, or full brightness while clicking. Saved. The click
+  colour defaults to white; in "only" mode Vial's colour picker sets it,
+  otherwise use `ploopy-led color <colour> --slot click`.
 - **From your computer (Linux):** [`tools/ploopy-led`](tools/ploopy-led/) sets
   colours, shows a status colour, or blinks for a notification.
 - **Unlocking** (only needed for the matrix tester or `QK_BOOT`): hold the two

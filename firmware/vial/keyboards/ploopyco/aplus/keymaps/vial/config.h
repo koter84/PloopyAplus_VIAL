@@ -22,4 +22,4 @@
 #define VIA_CUSTOM_LIGHTING_ENABLE
 
 /* Storage for the settings and per-layer LED colours (see persistent_t). */
-#define EECONFIG_USER_DATA_SIZE 16
+#define EECONFIG_USER_DATA_SIZE 20

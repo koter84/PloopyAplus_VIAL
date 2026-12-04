@@ -97,11 +97,6 @@
       "name": "PKC_LED_TOGGLE",
       "title": "LEDs off / on (stays off until pressed again)",
       "shortName": "LED\nOn/Off"
-    },
-    {
-      "name": "PKC_LED_TIMEOUT",
-      "title": "Cycle LED idle timeout: never / 1 / 5 / 10 / 30 / 60 min (LEDs blink 1-6 times)",
-      "shortName": "LED\nTimeout"
     }
   ],
   "layouts": {
