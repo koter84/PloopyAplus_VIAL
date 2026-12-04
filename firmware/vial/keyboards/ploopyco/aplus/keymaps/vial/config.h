@@ -23,6 +23,9 @@
 
 /* Storage for the settings and per-layer LED colours (see persistent_t). */
 #define EECONFIG_USER_DATA_SIZE 20
+/* Bump when persistent_t's layout changes: the saved settings then reset to
+   the defaults once. (QMK's default version is just the size.) */
+#define EECONFIG_USER_DATA_VERSION 0x00020014
 
 /* Firmware version, filled in by build.sh (version_info.h is generated in the
    vial-qmk copy, never committed). VIA's firmware-version field holds the

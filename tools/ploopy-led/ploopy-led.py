@@ -63,7 +63,7 @@ RGBLIGHT_BRIGHTNESS = 0x80
 CLICK_MODES = {"off": 0, "color": 1, "only": 2, "bright": 3}
 CLICK_NAMES = ["off", "color", "only", "bright"]
 
-SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "click": 4, "current": 0xFF}
+SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "click": 4, "drag": 5, "current": 0xFF}
 
 # Hue/saturation on QMK's 0-255 scale (as QMK's HSV_* colors).
 COLORS = {

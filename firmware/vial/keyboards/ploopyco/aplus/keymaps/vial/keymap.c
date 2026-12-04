@@ -62,6 +62,7 @@ static rgblight_segment_t righty_nav_layer_colour[] =       RGBLIGHT_LAYER_SEGME
 static rgblight_segment_t lefty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
 static rgblight_segment_t control_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
 static rgblight_segment_t click_layer_colour[] =            RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Shown while clicking. */
+static rgblight_segment_t drag_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_PURPLE} );  /* While drag scrolling. */
 static rgblight_segment_t gesture_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
 static rgblight_segment_t host_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Set by the host tool. */
 const rgblight_segment_t PROGMEM option_changed_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
@@ -73,6 +74,7 @@ const rgblight_segment_t* const PROGMEM my_rgb_layers[] = RGBLIGHT_LAYERS_LIST(
     lefty_nav_layer_colour,
     control_layer_colour,
     click_layer_colour,
+    drag_layer_colour,
     gesture_layer_colour,
     host_layer_colour,
     option_changed_layer_colour
@@ -84,6 +86,7 @@ enum {
     LEFTY_NAV_LAYER_COLOUR,
     CONTROL_LAYER_COLOUR,
     CLICK_LAYER_COLOUR,
+    DRAG_LAYER_COLOUR,
     GESTURE_LAYER_COLOUR,
     HOST_LAYER_COLOUR,
     OPTION_CHANGED_LAYER_COLOUR,
@@ -97,12 +100,13 @@ enum {
     LED_SLOT_CONTROL,
     LED_SLOT_GESTURE,
     LED_SLOT_CLICK,
+    LED_SLOT_DRAG,
     NUM_LED_SLOTS
 };
 
 static rgblight_segment_t *const led_slot_segment[NUM_LED_SLOTS] = {
     lefty_nav_layer_colour, righty_nav_layer_colour, control_layer_colour, gesture_layer_colour,
-    click_layer_colour,
+    click_layer_colour, drag_layer_colour,
 };
 
 /* What the LEDs do when a button is pressed. Cycled with the LED Click key.
@@ -124,6 +128,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 0,   255 },   /* Control: red          (HSV_RED)           */
     { 10,  250 },   /* Gesture: Ploopy's     (HSV_GESTUREYELLOW) */
     { 0,   0   },   /* Click: white                              */
+    { 191, 255 },   /* Drag scroll: purple   (HSV_PURPLE)        */
 };
 
 #define LED_DEFAULT_BRIGHTNESS (RGBLIGHT_VAL_STEP * 4)
@@ -267,7 +272,7 @@ static void apply_led_config(void) {
     uint8_t click_mode = persist.led_click_mode;
     bool clicking = led_click_shown && click_mode != LED_CLICK_OFF;
     uint8_t val;
-    if( dark || (click_mode == LED_CLICK_ONLY && !clicking) ) {
+    if( dark || (click_mode == LED_CLICK_ONLY && !clicking && !is_drag_scroll) ) {
         val = 0;
     }
     else if( clicking && click_mode == LED_CLICK_BRIGHT ) {
@@ -342,6 +347,15 @@ static void led_click_task(void) {
         if (persist.led_click_mode != LED_CLICK_OFF) {
             apply_led_config();
         }
+    }
+}
+
+/* Called from housekeeping: show the drag scroll colour while drag scroll is
+   on (held, or toggled in toggle mode). */
+static void led_drag_task(void) {
+    if (rgblight_get_layer_state(DRAG_LAYER_COLOUR) != is_drag_scroll) {
+        rgblight_set_layer_state(DRAG_LAYER_COLOUR, is_drag_scroll);
+        apply_led_config();
     }
 }
 
@@ -604,14 +618,16 @@ const uint16_t PROGMEM pointing_device_gestures[NUM_GESTURE_DIRECTIONS] =
 
 /* Keymap. */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-    // Layer 0: right-handed base, the default at startup (Ploopy's stock layout).
-    [LAYER_NAV_RIGHT_HANDED] = LAYOUT(  MS_BTN4, MS_BTN5, PKC_DRAG_SCROLL, MS_BTN2,
-                                        MS_BTN1, MS_BTN3,
-                                        PKC_GESTURE, TG(LAYER_CONTROL) ),
-    // Layer 1: left-handed base (Ploopy's stock mirror image). Active in mirror mode.
-    [LAYER_NAV_LEFT_HANDED] = LAYOUT(   MS_BTN2, PKC_DRAG_SCROLL, MS_BTN4, MS_BTN5,
-                                        MS_BTN3, MS_BTN1,
-                                        TG(LAYER_CONTROL), PKC_GESTURE ),
+    // Layer 0: right-handed base, the default at startup.
+    //   Top: Drag Scroll (hold), Back, Middle, Right; bottom: Left, nothing;
+    //   wheel presses: nothing, control layer. The gesture key is in Vial's User tab.
+    [LAYER_NAV_RIGHT_HANDED] = LAYOUT(  PKC_DRAG_SCROLL, MS_BTN4, MS_BTN3, MS_BTN2,
+                                        MS_BTN1, KC_NO,
+                                        KC_NO, TG(LAYER_CONTROL) ),
+    // Layer 1: left-handed base, the mirror image of layer 0. Active in mirror mode.
+    [LAYER_NAV_LEFT_HANDED] = LAYOUT(   MS_BTN2, MS_BTN3, MS_BTN4, PKC_DRAG_SCROLL,
+                                        KC_NO, MS_BTN1,
+                                        TG(LAYER_CONTROL), KC_NO ),
     // Layer for all of the customization options.
     [LAYER_CONTROL] = LAYOUT(           PKC_BLINKY_DPI_CONFIG, PKC_ADJUST_LED_BRIGHTNESS, PKC_TGL_VERT_SCRL, PKC_TGL_HORIZ_SCRL,
                                         PKC_TGL_MIRROR, PKC_TGL_DRAG_SCRL, 
@@ -1213,6 +1229,9 @@ static uint8_t current_led_slot(void) {
     if( rgblight_get_layer_state(GESTURE_LAYER_COLOUR) ) {
         return LED_SLOT_GESTURE;
     }
+    if( rgblight_get_layer_state(DRAG_LAYER_COLOUR) ) {
+        return LED_SLOT_DRAG;
+    }
     if( layer_state_is(LAYER_CONTROL) ) {
         return LED_SLOT_CONTROL;
     }
@@ -1398,4 +1417,5 @@ void housekeeping_task_user(void) {
     led_idle_task();
     led_blink_task();
     led_click_task();
+    led_drag_task();
 }

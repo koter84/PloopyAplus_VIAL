@@ -2,12 +2,25 @@
 
 This fork of [ploopyco/aplus-trackball](https://github.com/ploopyco/aplus-trackball)
 adds a custom [Vial](https://get.vial.today/) firmware for the A+. It starts
-right-handed with Ploopy's stock layout. You can edit the LED colours, remap the
+right-handed with its own default layout (below). You can edit the LED colours, remap the
 wheels and edit the mouse gestures in Vial. The LEDs can switch off when the A+
 sits idle or when your computer locks.
 
-The button layout is Ploopy's: see [`docs/img/keymap.pdf`](docs/img/keymap.pdf).
-(`docs/img/keymap_vial.*` still shows an older left-handed default.)
+Default buttons (right-handed, layer 0):
+
+| Top, outer left | Top, inner left | Top, inner right | Top, outer right |
+|---|---|---|---|
+| **Drag Scroll** (hold) | **Back** (Mouse 4) | **Middle click** | **Right click** |
+
+| Bottom left | Bottom right | Left wheel press | Right wheel press |
+|---|---|---|---|
+| **Left click** | nothing | nothing | control layer |
+
+The left wheel scrolls, the right wheel sets the volume. While you hold Drag
+Scroll the LEDs turn purple (`ploopy-led color <color> --slot drag`, or Vial's
+colour picker while holding it). The gesture key isn't on a button by default;
+it's in Vial's User tab. Ploopy's own layout is in
+[`docs/img/keymap.pdf`](docs/img/keymap.pdf); the control layer is unchanged.
 
 ## Flashing
 
@@ -24,7 +37,7 @@ firmware, flash [`firmwares/aplus.uf2`](firmwares/aplus.uf2) the same way.
 
 | | Ploopy's firmware | This firmware |
 |---|---|---|
-| Startup layer | Right-handed (layer 0) | Right-handed (layer 0), same layout |
+| Startup layer | Right-handed (layer 0) | Right-handed (layer 0), own layout (above) |
 | Left-handed layout | Layer 1 | Layer 1, reached with **Mirror** on the control layer |
 | Wheels | Fixed: vertical + horizontal scroll | **Remappable per layer in Vial**; default vertical scroll + volume |
 | Scroll type | Smooth hi-res only (ignored by many games) | **Notched by default**, smooth or arrows selectable |
@@ -77,7 +90,8 @@ and plug in the A+.
 - **LEDs:** open the **Lighting** tab. The colour picker sets the colour of
   whatever is lit right now: switch the A+ to a layer (Mirror for the
   left-handed layer, the right wheel press for the control layer) and pick its
-  colour. To change the gesture colour, hold the gesture key while picking.
+  colour. To change the gesture or drag scroll colour, hold that key while
+  picking.
   Brightness applies to all colours; Effect "All Off" turns the LEDs off. Changes
   save automatically after a moment.
 - **LEDs off when not in use:**

@@ -39,7 +39,8 @@ or the brightness button on the control layer.
 10, 0 = never). Saved; without a number it shows the current setting.
 
 `--slot` picks which color `color` changes: `right`, `left`, `control`,
-`gesture`, `click`, or `current` (the active base layer, the default).
+`gesture`, `click`, `drag` (while drag scrolling), or `current` (the active
+base layer, the default).
 
 `click` sets what the LEDs do while a button is held (at least 150 ms, so a
 quick click shows). It is saved. For `bright` to make a difference, set the normal brightness below

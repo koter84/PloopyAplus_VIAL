@@ -35,14 +35,17 @@ To go back to stock, flash `firmwares/aplus.uf2` the same way.
 
 ## Default layout
 
-**Layer 0: right-handed base** (active at startup, orange LED), Ploopy's stock layout
+**Layer 0: right-handed base** (active at startup, orange LED)
 
 | | | | |
 |---|---|---|---|
-| Mouse 4 | Mouse 5 | Drag Scroll | Mouse 2 |
-| Mouse 1 | | | Mouse 3 |
-| Left wheel press: Gesture | | | Right wheel press: TG(2) (control layer) |
+| Drag Scroll (hold, purple LED) | Mouse 4 (Back) | Mouse 3 (Middle) | Mouse 2 (Right) |
+| Mouse 1 (Left) | | | — |
+| Left wheel press: — | | | Right wheel press: TG(2) (control layer) |
 | Left wheel turn: Vertical scroll | | | Right wheel turn: Volume |
+
+— = no function (KC_NO). The gesture key isn't on a button; put it on one in
+Vial (User tab) if you want gestures.
 
 **Layer 1: left-handed base** (green LED), the mirror image of layer 0. The
 control layer's **Mirror** button switches between layer 0 and layer 1
@@ -51,7 +54,8 @@ on underneath layer 1, so a transparent (▽) key on layer 1 falls through to
 layer 0.
 
 Flashing this build resets the saved A+ settings once (handedness, scroll
-modes, LED settings), so it always starts on layer 0.
+modes, LED settings), so it always starts on layer 0. (`EECONFIG_USER_DATA_VERSION`
+in `config.h` sets when that happens.)
 
 **Layer 2: control** (red LED), as in Ploopy's keymap PDF. Both wheels turn
 the volume.
@@ -123,6 +127,7 @@ In Vial, open the **Lighting** tab:
 - **Underglow Color** sets the colour of whatever the A+ is showing right now:
   - the active base layer (right-handed, or left-handed after Mirror),
   - the control layer, while it's on (press its wheel),
+  - the drag scroll colour, while you hold Drag Scroll (default purple),
   - the gesture colour, while you hold the gesture key.
 - **Underglow Brightness** is one brightness for every colour (0 = off). The
   control layer's LED brightness button still steps 25/50/75/100%.
@@ -157,13 +162,13 @@ The host tool uses raw HID command `0x50` (sub-commands documented above
 `ID_APLUS_LED_CMD` in `keymap.c`): lock on/off, status, set a layer colour
 (saved), a temporary colour override, a notification blink, the click
 lighting and the idle timeout.
-- The LED On/Off keycode is not on a layer by default (every button is
-  taken); put it wherever you like, for example instead of Drag Scroll.
+- The LED On/Off keycode is not on a layer by default
+  put it wherever you like, for example on the bottom-right button.
 
 ## Mouse gesture layer (layer 3)
 
 Layer 3 is never switched on. It is a table: each of its 8 keys is what one
-gesture direction sends. Hold the gesture key (left wheel press on layer 0),
+gesture direction sends. Put the gesture key (User tab) on a button, hold it,
 move the ball in a direction, release.
 
 The keys go clockwise around the trackball, starting at the top-left button:
