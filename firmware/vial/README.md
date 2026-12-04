@@ -162,7 +162,7 @@ The host tool uses raw HID command `0x50` (sub-commands documented above
 `ID_APLUS_LED_CMD` in `keymap.c`): lock on/off, status, set a layer colour
 (saved), a temporary colour override, a notification blink, the click
 lighting and the idle timeout.
-- The LED On/Off keycode is not on a layer by default
+- The LED On/Off keycode is not on a layer by default;
   put it wherever you like, for example on the bottom-right button.
 
 ## Mouse gesture layer (layer 3)
