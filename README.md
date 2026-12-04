@@ -24,12 +24,10 @@ it's in Vial's User tab. Ploopy's own layout is in
 
 ## Flashing
 
-With this firmware already on the A+ (Linux): `tools/ploopy-led/ploopy-led.py
-flash`. Otherwise:
-
 1. Download [`firmwares/aplus_vial.uf2`](firmwares/aplus_vial.uf2).
 2. Unplug the A+, hold the **bottom-left button** (Left Click) and plug it back in.
-   A drive called `RPI-RP2` appears.
+   A drive called `RPI-RP2` appears. (With this firmware already on it, on
+   Linux, `ploopy-led bootloader` does the same.)
 3. Drag `aplus_vial.uf2` onto it. The A+ restarts by itself. Don't unplug it
    while copying.
 
