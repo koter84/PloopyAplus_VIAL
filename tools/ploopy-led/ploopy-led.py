@@ -291,8 +291,8 @@ def bootloader():
             transfer(path, [CMD, SUB_BOOTLOADER, *b"BOOT"])
             done += 1
         except Unsupported:
-            print(f"{path}: this firmware can't do that yet; unplug the A+, hold the "
-                  "bottom-left button and plug it back in", file=sys.stderr)
+            print(f"{path}: this firmware can't do that yet (it needs a build from "
+                  "2026-12-04 or later)", file=sys.stderr)
         except OSError as e:
             print(e, file=sys.stderr)
     return done
@@ -306,14 +306,12 @@ def flash(uf2):
         return 1
     drive = find_bootloader_drive()
     if not drive:
-        if find_raw_hid():
-            if not bootloader():
-                return 1
+        if find_raw_hid() and bootloader():
             print("A+ restarting into flash mode ...", flush=True)
         else:
             print("Waiting for the A+ in flash mode: unplug it, hold the bottom-left "
                   "button and plug it back in ...", flush=True)
-        deadline = time.monotonic() + 60
+        deadline = time.monotonic() + 120
         while not drive and time.monotonic() < deadline:
             time.sleep(0.5)
             drive = find_bootloader_drive()
