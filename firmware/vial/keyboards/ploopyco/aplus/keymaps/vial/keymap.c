@@ -120,7 +120,7 @@ enum {
 /* Default hue/sat per slot. */
 static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 66,  240 },   /* Left-handed: green    (HSV_NAVGREEN)      */
-    { 180, 220 },   /* Right-handed: blue    (HSV_NAVBLUE)       */
+    { 21,  255 },   /* Right-handed: orange  (HSV_ORANGE)        */
     { 0,   255 },   /* Control: red          (HSV_RED)           */
     { 10,  250 },   /* Gesture: Ploopy's     (HSV_GESTUREYELLOW) */
     { 0,   0   },   /* Click: white                              */

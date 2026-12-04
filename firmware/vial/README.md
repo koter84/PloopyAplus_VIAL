@@ -35,7 +35,7 @@ To go back to stock, flash `firmwares/aplus.uf2` the same way.
 
 ## Default layout
 
-**Layer 0: right-handed base** (active at startup, blue LED), Ploopy's stock layout
+**Layer 0: right-handed base** (active at startup, orange LED), Ploopy's stock layout
 
 | | | | |
 |---|---|---|---|
@@ -133,7 +133,7 @@ In Vial, open the **Lighting** tab:
   from the colours picked in Vial). Uncomment `LED_CYCLE_ON_MOVE` in
   `keymap.c` to turn it back on.
 
-Defaults: as on Ploopy's firmware (right-handed blue, left-handed green,
+Defaults: right-handed orange; otherwise as on Ploopy's firmware (left-handed green,
 control red, gesture yellow-orange). The short confirmation blink keeps its fixed colour.
 Flashing this build resets the saved settings once, since they moved to a
 bigger storage area.

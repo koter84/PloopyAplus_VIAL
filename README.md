@@ -28,7 +28,7 @@ firmware, flash [`firmwares/aplus.uf2`](firmwares/aplus.uf2) the same way.
 | Left-handed layout | Layer 1 | Layer 1, reached with **Mirror** on the control layer |
 | Wheels | Fixed: vertical + horizontal scroll | **Remappable per layer in Vial**; default vertical scroll + volume |
 | Scroll type | Smooth hi-res only (ignored by many games) | **Notched by default**, smooth or arrows selectable |
-| LEDs | Fixed colours | **Colours and brightness editable in Vial**; same defaults (right-handed blue, left-handed green, control red) |
+| LEDs | Fixed colours | **Colours and brightness editable in Vial**; defaults right-handed orange, left-handed green, control red |
 | LEDs off | Brightness only | **Idle timeout** (default 10 min), an **On/Off key**, and off while the computer is locked |
 | From your computer | — | **[`ploopy-led`](tools/ploopy-led/)**: set colours, a status colour, blink for notifications |
 | Configurator | VIA, with a JSON file to load | **Vial**, detected automatically |
@@ -44,7 +44,7 @@ and plug in the A+.
 
 | Layer | What it is |
 |---|---|
-| 0 | Right-handed base, active at startup (blue) |
+| 0 | Right-handed base, active at startup (orange) |
 | 1 | Left-handed base (green) |
 | 2 | Control layer (red) |
 | 3 | Mouse gesture table, never switched on |
