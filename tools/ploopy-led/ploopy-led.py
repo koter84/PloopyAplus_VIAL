@@ -6,21 +6,21 @@ this repository (the stock firmware ignores these commands). No dependencies
 beyond Python 3 (and loginctl for watch-lock). The hidraw device must be
 writable by you, which it already is if Vial works in your browser.
 
-Colours: a name (red, orange, yellow, green, cyan, blue, purple, magenta,
+Colors: a name (red, orange, yellow, green, cyan, blue, purple, magenta,
 pink, white, ...), #rrggbb, or hue,sat on QMK's 0-255 scale (e.g. 170,255).
-Brightness is one setting for all colours (see 'brightness').
+Brightness is one setting for all colors (see 'brightness').
 
 Examples:
-  ploopy-led color blue                  right-handed layer colour, saved
+  ploopy-led color blue                  right-handed layer color, saved
   ploopy-led color '#ff8800' --slot control
   ploopy-led override red                status light: red until 'override off'
   ploopy-led override off
   ploopy-led blink yellow -n 3           blink 3 times, then back to normal
   ploopy-led blink red -n 0              blink until the A+ is used (or 'stop')
   ploopy-led stop
-  ploopy-led click colour                other colour while clicking (see --slot click)
+  ploopy-led click color                other color while clicking (see --slot click)
   ploopy-led click only                  LEDs only light up while clicking
-  ploopy-led click bright                same colour, full brightness while clicking
+  ploopy-led click bright                same color, full brightness while clicking
   ploopy-led click off
   ploopy-led brightness 50               brightness in percent (saved)
   ploopy-led timeout 10                  LEDs dark after 10 idle minutes (0 = never)
@@ -47,7 +47,7 @@ REPORT_SIZE = 32
 CMD = 0x50
 SUB_LOCK = 0x01
 SUB_GET = 0x02
-SUB_COLOUR = 0x03
+SUB_COLOR = 0x03
 SUB_OVERRIDE = 0x04
 SUB_BLINK = 0x05
 SUB_BLINK_STOP = 0x06
@@ -60,13 +60,13 @@ LIGHTING_SET = 0x07
 LIGHTING_GET = 0x08
 RGBLIGHT_BRIGHTNESS = 0x80
 
-CLICK_MODES = {"off": 0, "colour": 1, "color": 1, "only": 2, "bright": 3}
-CLICK_NAMES = ["off", "colour", "only", "bright"]
+CLICK_MODES = {"off": 0, "color": 1, "only": 2, "bright": 3}
+CLICK_NAMES = ["off", "color", "only", "bright"]
 
 SLOTS = {"left": 0, "right": 1, "control": 2, "gesture": 3, "click": 4, "current": 0xFF}
 
-# Hue/saturation on QMK's 0-255 scale (as QMK's HSV_* colours).
-COLOURS = {
+# Hue/saturation on QMK's 0-255 scale (as QMK's HSV_* colors).
+COLORS = {
     "red": (0, 255), "coral": (11, 176), "orange": (21, 255), "gold": (36, 255),
     "yellow": (43, 255), "chartreuse": (64, 255), "green": (85, 255),
     "springgreen": (106, 255), "turquoise": (123, 90), "teal": (128, 255),
@@ -82,10 +82,10 @@ class Unsupported(Exception):
     pass
 
 
-def parse_colour(text):
+def parse_color(text):
     t = text.strip().lower()
-    if t in COLOURS:
-        return COLOURS[t]
+    if t in COLORS:
+        return COLORS[t]
     if t.startswith("#") and len(t) == 7:
         r, g, b = (int(t[i:i + 2], 16) / 255 for i in (1, 3, 5))
         h, s, _ = colorsys.rgb_to_hsv(r, g, b)
@@ -95,7 +95,7 @@ def parse_colour(text):
         if 0 <= h <= 255 and 0 <= s <= 255:
             return h, s
     raise argparse.ArgumentTypeError(
-        f"unknown colour '{text}': use a name ({', '.join(sorted(COLOURS))}), "
+        f"unknown color '{text}': use a name ({', '.join(sorted(COLORS))}), "
         "#rrggbb or hue,sat (0-255)")
 
 
@@ -252,16 +252,16 @@ def main():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True, metavar="command")
 
-    c = sub.add_parser("color", aliases=["colour"], help="set a layer colour (saved)")
-    c.add_argument("colour", type=parse_colour)
+    c = sub.add_parser("color", help="set a layer color (saved)")
+    c.add_argument("color", type=parse_color)
     c.add_argument("--slot", choices=SLOTS, default="current",
-                   help="which layer colour; default: the active base layer")
+                   help="which layer color; default: the active base layer")
 
-    o = sub.add_parser("override", help="show one colour until 'override off' (not saved)")
-    o.add_argument("colour", help="a colour, or 'off'")
+    o = sub.add_parser("override", help="show one color until 'override off' (not saved)")
+    o.add_argument("color", help="a color, or 'off'")
 
-    b = sub.add_parser("blink", help="blink a colour, e.g. for a notification")
-    b.add_argument("colour", type=parse_colour)
+    b = sub.add_parser("blink", help="blink a color, e.g. for a notification")
+    b.add_argument("color", type=parse_color)
     b.add_argument("-n", "--count", type=int, default=3,
                    help="number of blinks, 1-255; 0 = until the A+ is used (default 3)")
     b.add_argument("--on", type=ms_arg, default=250, metavar="MS", help="lit time (default 250)")
@@ -269,8 +269,8 @@ def main():
 
     sub.add_parser("stop", help="stop blinking")
     k = sub.add_parser("click", help="what the LEDs do on a click (saved)")
-    k.add_argument("mode", choices=["off", "colour", "color", "only", "bright"],
-                   help="off; colour: click colour while clicking; only: dark except "
+    k.add_argument("mode", choices=["off", "color", "only", "bright"],
+                   help="off; color: click color while clicking; only: dark except "
                         "while clicking; bright: full brightness while clicking")
     br = sub.add_parser("brightness", help="LED brightness in percent (saved)")
     br.add_argument("percent", type=int, nargs="?",
@@ -286,20 +286,20 @@ def main():
 
     a = p.parse_args()
 
-    if a.cmd in ("color", "colour"):
-        return send_all([CMD, SUB_COLOUR, SLOTS[a.slot], *a.colour])
+    if a.cmd == "color":
+        return send_all([CMD, SUB_COLOR, SLOTS[a.slot], *a.color])
     if a.cmd == "override":
-        if a.colour.lower() == "off":
+        if a.color.lower() == "off":
             return send_all([CMD, SUB_OVERRIDE, 0, 0, 0])
         try:
-            h, s = parse_colour(a.colour)
+            h, s = parse_color(a.color)
         except argparse.ArgumentTypeError as e:
             p.error(str(e))
         return send_all([CMD, SUB_OVERRIDE, 1, h, s])
     if a.cmd == "blink":
         if not 0 <= a.count <= 255:
             p.error("--count must be 0-255")
-        return send_all([CMD, SUB_BLINK, *a.colour, a.count, a.on // 10, a.off // 10])
+        return send_all([CMD, SUB_BLINK, *a.color, a.count, a.on // 10, a.off // 10])
     if a.cmd == "click":
         return send_all([CMD, SUB_CLICK, CLICK_MODES[a.mode]])
     if a.cmd == "brightness":

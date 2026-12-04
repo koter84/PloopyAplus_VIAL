@@ -5,17 +5,17 @@ firmware from this repository; Ploopy's stock firmware ignores these commands.
 It runs on plain Python 3 with no extra packages.
 
 ```sh
-ploopy-led color blue                    # colour of the active base layer, saved
+ploopy-led color blue                    # color of the active base layer, saved
 ploopy-led color '#ff8800' --slot control
 ploopy-led override red                  # status light: red until 'override off'
 ploopy-led override off
 ploopy-led blink yellow -n 3             # blink 3x, then back to normal
 ploopy-led blink red -n 0                # blink until you use the A+ (or 'ploopy-led stop')
 ploopy-led blink '#00ffff' -n 5 --on 100 --off 400
-ploopy-led click colour                  # other colour while clicking
-ploopy-led color white --slot click      # ...this colour
+ploopy-led click color                  # other color while clicking
+ploopy-led color white --slot click      # ...this color
 ploopy-led click only                    # dark, lit only while clicking
-ploopy-led click bright                  # same colour, full brightness while clicking
+ploopy-led click bright                  # same color, full brightness while clicking
 ploopy-led click off
 ploopy-led brightness 50                 # brightness in percent, saved
 ploopy-led timeout 30                    # LEDs dark after 30 idle minutes (0 = never)
@@ -24,21 +24,21 @@ ploopy-led status
 ploopy-led version                       # firmware commit and date
 ```
 
-Colours can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
+Colors can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 `purple`, `magenta`, `pink`, `white` …), `#rrggbb`, or `hue,sat` on QMK's
-0–255 scale. Brightness is one setting for all colours: `ploopy-led brightness`, Vial,
+0–255 scale. Brightness is one setting for all colors: `ploopy-led brightness`, Vial,
 or the brightness button on the control layer.
 
 | Command | Saved | When the LEDs are dark (idle, off key, locked) |
 |---|---|---|
-| `color` | yes, like Vial's colour picker | stays dark |
+| `color` | yes, like Vial's color picker | stays dark |
 | `override` | no, gone after a replug | stays dark |
 | `blink` | no | **blinks anyway**, so you see the notification |
 
 `timeout` sets after how many minutes without use the LEDs go dark (default
 10, 0 = never). Saved; without a number it shows the current setting.
 
-`--slot` picks which colour `color` changes: `right`, `left`, `control`,
+`--slot` picks which color `color` changes: `right`, `left`, `control`,
 `gesture`, `click`, or `current` (the active base layer, the default).
 
 `click` sets what the LEDs do while a button is held (at least 150 ms, so a

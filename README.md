@@ -88,10 +88,10 @@ and plug in the A+.
   - **Screen lock (Linux):** `ploopy-led watch-lock` turns them off while the
     session is locked.
 - **LEDs on click:** set from your computer with `ploopy-led click
-  off|colour|only|bright`: nothing special, click colour while clicking, lit
+  off|color|only|bright`: nothing special, click colour while clicking, lit
   only while clicking, or full brightness while clicking. Saved. The click
   colour defaults to white; in "only" mode Vial's colour picker sets it,
-  otherwise use `ploopy-led color <colour> --slot click`.
+  otherwise use `ploopy-led color <color> --slot click`.
 - **From your computer (Linux):** [`tools/ploopy-led`](tools/ploopy-led/) sets
   colours, shows a status colour, or blinks for a notification.
 - **Unlocking** (only needed for the matrix tester or `QK_BOOT`): hold the two

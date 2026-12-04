@@ -144,11 +144,11 @@ bigger storage area.
   buttons, wheels) and come back on at the next use. Change it with
   `ploopy-led timeout <minutes>` (0 = never). Saved.
 - **LED On/Off** keycode (User tab): off until pressed again. Not saved.
-- **Click lighting**, set with `ploopy-led click off|colour|only|bright`
+- **Click lighting**, set with `ploopy-led click off|color|only|bright`
   (saved): nothing special, the click colour while a button is held, dark
   except while clicking, or full brightness while clicking. It lasts at least
   150 ms. The click colour (default white) is set with Vial's colour picker
-  in "only" mode, or `ploopy-led color <colour> --slot click`.
+  in "only" mode, or `ploopy-led color <color> --slot click`.
 - **Computer locked:** `ploopy-led watch-lock` from
   [`tools/ploopy-led`](../../tools/ploopy-led/) turns them off on lock and
   back on on unlock. Not saved.
