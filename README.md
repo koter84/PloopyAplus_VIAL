@@ -107,6 +107,10 @@ cd firmware/vial
 ./build.sh ~/vial-qmk # uses an existing checkout
 ```
 
+The firmware carries the date and git commit of the source it was built from
+(with `-dirty` for uncommitted changes); `ploopy-led version` reads it. Commit
+the source first, then build, so the version names a real commit.
+
 Needs a normal QMK build environment. The source is in
 [`firmware/vial/keyboards/ploopyco/`](firmware/vial/keyboards/ploopyco/). It is
 Ploopy's A+ firmware from the `ploopyco/a+` branch of

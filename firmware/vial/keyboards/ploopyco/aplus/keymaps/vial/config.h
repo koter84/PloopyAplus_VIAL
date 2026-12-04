@@ -23,3 +23,17 @@
 
 /* Storage for the settings and per-layer LED colours (see persistent_t). */
 #define EECONFIG_USER_DATA_SIZE 20
+
+/* Firmware version, filled in by build.sh (version_info.h is generated in the
+   vial-qmk copy, never committed). VIA's firmware-version field holds the
+   date as YYYYMMDD; 'ploopy-led version' also shows the git hash. */
+#if __has_include("version_info.h")
+#    include "version_info.h"
+#endif
+#ifndef APLUS_FW_DATE
+#    define APLUS_FW_DATE 0UL
+#endif
+#ifndef APLUS_FW_GIT
+#    define APLUS_FW_GIT "unknown"
+#endif
+#define VIA_FIRMWARE_VERSION APLUS_FW_DATE

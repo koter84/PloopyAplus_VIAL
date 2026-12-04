@@ -25,6 +25,7 @@ Examples:
   ploopy-led timeout 10                  LEDs dark after 10 idle minutes (0 = never)
   ploopy-led off | on                    same as the screen lock does
   ploopy-led status
+  ploopy-led version                     firmware build date and git commit
   ploopy-led watch-lock                  LEDs off while the session is locked
 """
 
@@ -51,6 +52,7 @@ SUB_BLINK = 0x05
 SUB_BLINK_STOP = 0x06
 SUB_CLICK = 0x07
 SUB_TIMEOUT = 0x08
+SUB_VERSION = 0x09
 
 CLICK_MODES = {"off": 0, "colour": 1, "color": 1, "only": 2, "bright": 3}
 CLICK_NAMES = ["off", "colour", "only", "bright"]
@@ -203,6 +205,30 @@ def status():
     return 0
 
 
+def version():
+    devices = find_raw_hid()
+    if not devices:
+        print("No Ploopy A+ found.", file=sys.stderr)
+        return 1
+    status = 0
+    for path in devices:
+        try:
+            r = transfer(path, [CMD, SUB_VERSION])
+        except Unsupported:
+            print(f"{path}: older firmware without a version number")
+            continue
+        except OSError as e:
+            print(e, file=sys.stderr)
+            status = 1
+            continue
+        date = int.from_bytes(r[2:6], "big")
+        git = r[6:32].split(b"\0", 1)[0].decode("ascii", "replace")
+        d = str(date)
+        built = f"{d[:4]}-{d[4:6]}-{d[6:]}" if len(d) == 8 else "unknown date"
+        print(f"{path}: commit {git} ({built})")
+    return status
+
+
 def ms_arg(text):
     ms = int(text)
     if not 10 <= ms <= 2550:
@@ -242,6 +268,7 @@ def main():
     sub.add_parser("off", help="LEDs off, as when the screen is locked (not saved)")
     sub.add_parser("on", help="undo 'off'")
     sub.add_parser("status", help="show the LED state")
+    sub.add_parser("version", help="show the firmware version")
     sub.add_parser("watch-lock", help="LEDs off while the session is locked (runs until stopped)")
 
     a = p.parse_args()
@@ -272,6 +299,8 @@ def main():
         return send_all([CMD, SUB_BLINK_STOP])
     if a.cmd in ("off", "on"):
         return send_all([CMD, SUB_LOCK, int(a.cmd == "off")])
+    if a.cmd == "version":
+        return version()
     if a.cmd == "status":
         return status()
     if a.cmd == "watch-lock":

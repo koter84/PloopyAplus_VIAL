@@ -20,6 +20,7 @@ ploopy-led click off
 ploopy-led timeout 30                    # LEDs dark after 30 idle minutes (0 = never)
 ploopy-led off | on                      # what the screen lock does
 ploopy-led status
+ploopy-led version                       # firmware commit and date
 ```
 
 Colours can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,

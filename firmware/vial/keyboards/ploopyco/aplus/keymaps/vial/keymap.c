@@ -170,6 +170,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
 #define APLUS_LED_BLINK_STOP    0x06
 #define APLUS_LED_CLICK_MODE    0x07
 #define APLUS_LED_IDLE_TIMEOUT  0x08
+#define APLUS_LED_VERSION       0x09
 #define APLUS_LED_SLOT_CURRENT  0xFF
 
  /* Persistent settings. See eeconfig_init_user() for default values. */
@@ -1358,6 +1359,19 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     }
                     value_data[1] = persist.led_idle_minutes;
                     return;
+                case APLUS_LED_VERSION: {
+                    /* Build date YYYYMMDD (big-endian), then the git hash
+                       as a NUL-terminated string. */
+                    static const char git[] = APLUS_FW_GIT;
+                    uint32_t date = APLUS_FW_DATE;
+                    value_data[0] = date >> 24;
+                    value_data[1] = date >> 16;
+                    value_data[2] = date >> 8;
+                    value_data[3] = date;
+                    memset(&value_data[4], 0, 26);
+                    memcpy(&value_data[4], git, sizeof(git) < 26 ? sizeof(git) : 25);
+                    return;
+                }
                 case APLUS_LED_BLINK_STOP:
                     if( led_blinking ) {
                         led_blinking = false;
