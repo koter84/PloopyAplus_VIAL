@@ -131,7 +131,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 191, 255 },   /* Drag scroll: purple   (HSV_PURPLE)        */
 };
 
-#define LED_DEFAULT_BRIGHTNESS (RGBLIGHT_VAL_STEP * 4)
+#define LED_DEFAULT_BRIGHTNESS RGBLIGHT_LIMIT_VAL   /* 100%. */
 #define LED_SAVE_DELAY_MS 1500
 #define MOUSE_LED_CHANGE_INTERVAL_MS 50
 #define MOUSE_LED_HUE_STEP 8
@@ -952,7 +952,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 else {
                     step = (step >= 4) ? 1 : step + 1;
                 }
-                persist.led_brightness = step * RGBLIGHT_VAL_STEP;
+                persist.led_brightness = (step >= 4) ? RGBLIGHT_LIMIT_VAL : step * RGBLIGHT_VAL_STEP;
                 led_manual_off = false;
                 apply_led_config();
                 save_led_config();
