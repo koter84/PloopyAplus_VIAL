@@ -8,7 +8,7 @@ writable by you, which it already is if Vial works in your browser.
 
 Colours: a name (red, orange, yellow, green, cyan, blue, purple, magenta,
 pink, white, ...), #rrggbb, or hue,sat on QMK's 0-255 scale (e.g. 170,255).
-Brightness always comes from the A+'s own brightness setting.
+Brightness is one setting for all colours (see 'brightness').
 
 Examples:
   ploopy-led color blue                  right-handed layer colour, saved
@@ -22,6 +22,7 @@ Examples:
   ploopy-led click only                  LEDs only light up while clicking
   ploopy-led click bright                same colour, full brightness while clicking
   ploopy-led click off
+  ploopy-led brightness 50               brightness in percent (saved)
   ploopy-led timeout 10                  LEDs dark after 10 idle minutes (0 = never)
   ploopy-led off | on                    same as the screen lock does
   ploopy-led status
@@ -53,6 +54,11 @@ SUB_BLINK_STOP = 0x06
 SUB_CLICK = 0x07
 SUB_TIMEOUT = 0x08
 SUB_VERSION = 0x09
+
+# Vial's own lighting commands (the same ones its Lighting tab sends).
+LIGHTING_SET = 0x07
+LIGHTING_GET = 0x08
+RGBLIGHT_BRIGHTNESS = 0x80
 
 CLICK_MODES = {"off": 0, "colour": 1, "color": 1, "only": 2, "bright": 3}
 CLICK_NAMES = ["off", "colour", "only", "bright"]
@@ -198,7 +204,11 @@ def status():
             print(e)
             continue
         yn = lambda b: "yes" if b else "no"
-        print(f"{path}: LEDs {'dark' if r[3] else 'lit'}, lock-off {yn(r[2])}, "
+        try:
+            pct = f"{round(transfer(path, [LIGHTING_GET, RGBLIGHT_BRIGHTNESS])[2] * 100 / 255)}%"
+        except (OSError, Unsupported):
+            pct = "?"
+        print(f"{path}: LEDs {'dark' if r[3] else 'lit'}, brightness {pct}, lock-off {yn(r[2])}, "
               f"override {yn(r[4])}, blinking {yn(r[5])}, "
               f"click {CLICK_NAMES[r[6]] if r[6] < len(CLICK_NAMES) else r[6]}, "
               f"timeout {f'{r[7]} min' if r[7] else 'never'}")
@@ -262,6 +272,9 @@ def main():
     k.add_argument("mode", choices=["off", "colour", "color", "only", "bright"],
                    help="off; colour: click colour while clicking; only: dark except "
                         "while clicking; bright: full brightness while clicking")
+    br = sub.add_parser("brightness", help="LED brightness in percent (saved)")
+    br.add_argument("percent", type=int, nargs="?",
+                    help="0-100; leave out to show the current brightness")
     t = sub.add_parser("timeout", help="LEDs dark after this many idle minutes (saved)")
     t.add_argument("minutes", type=int, nargs="?",
                    help="0-255, 0 = never; leave out to show the current timeout")
@@ -289,6 +302,12 @@ def main():
         return send_all([CMD, SUB_BLINK, *a.colour, a.count, a.on // 10, a.off // 10])
     if a.cmd == "click":
         return send_all([CMD, SUB_CLICK, CLICK_MODES[a.mode]])
+    if a.cmd == "brightness":
+        if a.percent is None:
+            return status()
+        if not 0 <= a.percent <= 100:
+            p.error("percent must be 0-100")
+        return send_all([LIGHTING_SET, RGBLIGHT_BRIGHTNESS, round(a.percent * 255 / 100)])
     if a.cmd == "timeout":
         if a.minutes is None:
             return status()

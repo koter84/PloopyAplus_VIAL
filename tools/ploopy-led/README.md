@@ -17,6 +17,7 @@ ploopy-led color white --slot click      # ...this colour
 ploopy-led click only                    # dark, lit only while clicking
 ploopy-led click bright                  # same colour, full brightness while clicking
 ploopy-led click off
+ploopy-led brightness 50                 # brightness in percent, saved
 ploopy-led timeout 30                    # LEDs dark after 30 idle minutes (0 = never)
 ploopy-led off | on                      # what the screen lock does
 ploopy-led status
@@ -25,8 +26,8 @@ ploopy-led version                       # firmware commit and date
 
 Colours can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
 `purple`, `magenta`, `pink`, `white` …), `#rrggbb`, or `hue,sat` on QMK's
-0–255 scale. Brightness always comes from the A+'s own brightness setting
-(Vial, or the brightness button on the control layer).
+0–255 scale. Brightness is one setting for all colours: `ploopy-led brightness`, Vial,
+or the brightness button on the control layer.
 
 | Command | Saved | When the LEDs are dark (idle, off key, locked) |
 |---|---|---|
