@@ -10,15 +10,17 @@ Default buttons (right-handed, layer 0):
 
 | Top, outer left | Top, inner left | Top, inner right | Top, outer right |
 |---|---|---|---|
-| **Drag Scroll** (hold) | **Back** (Mouse 4) | **Middle click** | **Right click** |
+| **Drag Scroll** (toggle) | **Back** (Mouse 4) | **Middle click** | **Right click** |
 
 | Bottom left | Bottom right | Left wheel press | Right wheel press |
 |---|---|---|---|
 | **Left click** | nothing | nothing | control layer |
 
-The left wheel scrolls, the right wheel sets the volume. While you hold Drag
-Scroll the LEDs turn purple (`ploopy-led color <color> --slot drag`, or Vial's
-colour picker while holding it). The gesture key isn't on a button by default;
+The left wheel scrolls, the right wheel sets the volume. Drag Scroll toggles:
+press it once to scroll with the ball, again to stop. While it's on the LEDs
+are white (`ploopy-led color <color> --slot drag`, or Vial's colour picker
+while it's on). The control layer's Drag Scroll toggle switches it to
+hold-to-scroll. The gesture key isn't on a button by default;
 it's in Vial's User tab. Ploopy's own layout is in
 [`docs/img/keymap.pdf`](docs/img/keymap.pdf); the control layer is unchanged.
 
@@ -97,8 +99,8 @@ and plug in the A+.
 - **LEDs:** open the **Lighting** tab. The colour picker sets the colour of
   whatever is lit right now: switch the A+ to a layer (Mirror for the
   left-handed layer, the right wheel press for the control layer) and pick its
-  colour. To change the gesture or drag scroll colour, hold that key while
-  picking.
+  colour. To change the gesture colour, hold the gesture key while picking;
+  for the drag scroll colour, switch drag scroll on first.
   Brightness applies to all colours; Effect "All Off" turns the LEDs off. Changes
   save automatically after a moment.
 - **LEDs off when not in use:**
@@ -111,7 +113,7 @@ and plug in the A+.
 - **LEDs on click:** set from your computer with `ploopy-led click
   off|color|only|bright`: nothing special, click colour while clicking, lit
   only while clicking, or full brightness while clicking. Saved. The click
-  colour defaults to white; in "only" mode Vial's colour picker sets it,
+  colour defaults to orange; in "only" mode Vial's colour picker sets it,
   otherwise use `ploopy-led color <color> --slot click`.
 - **From your computer (Linux):** [`tools/ploopy-led`](tools/ploopy-led/) sets
   colours, shows a status colour, or blinks for a notification.

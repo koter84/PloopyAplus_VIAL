@@ -61,8 +61,8 @@ uint32_t last_scroll_time = 0;
 static rgblight_segment_t righty_nav_layer_colour[] =       RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVBLUE} );
 static rgblight_segment_t lefty_nav_layer_colour[] =        RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_NAVGREEN} );
 static rgblight_segment_t control_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_RED} );
-static rgblight_segment_t click_layer_colour[] =            RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Shown while clicking. */
-static rgblight_segment_t drag_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_PURPLE} );  /* While drag scrolling. */
+static rgblight_segment_t click_layer_colour[] =            RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_ORANGE} );  /* Shown while clicking. */
+static rgblight_segment_t drag_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* While drag scrolling. */
 static rgblight_segment_t gesture_layer_colour[] =          RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_GESTUREYELLOW} );
 static rgblight_segment_t host_layer_colour[] =             RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_WHITE} );  /* Set by the host tool. */
 const rgblight_segment_t PROGMEM option_changed_layer_colour[] = RGBLIGHT_LAYER_SEGMENTS( {0, 2, HSV_OPTIONCHANGED} );
@@ -127,8 +127,8 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
     { 21,  255 },   /* Right-handed: orange  (HSV_ORANGE)        */
     { 0,   255 },   /* Control: red          (HSV_RED)           */
     { 10,  250 },   /* Gesture: Ploopy's     (HSV_GESTUREYELLOW) */
-    { 0,   0   },   /* Click: white                              */
-    { 191, 255 },   /* Drag scroll: purple   (HSV_PURPLE)        */
+    { 21,  255 },   /* Click: orange         (HSV_ORANGE)        */
+    { 0,   0   },   /* Drag scroll: white                        */
 };
 
 #define LED_DEFAULT_BRIGHTNESS RGBLIGHT_LIMIT_VAL   /* 100%. */
@@ -631,7 +631,7 @@ const uint16_t PROGMEM pointing_device_gestures[NUM_GESTURE_DIRECTIONS] =
 /* Keymap. */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     // Layer 0: right-handed base, the default at startup.
-    //   Top: Drag Scroll (hold), Back, Middle, Right; bottom: Left, nothing;
+    //   Top: Drag Scroll (toggle), Back, Middle, Right; bottom: Left, nothing;
     //   wheel presses: nothing, control layer. The gesture key is in Vial's User tab.
     [LAYER_NAV_RIGHT_HANDED] = LAYOUT(  PKC_DRAG_SCROLL, MS_BTN4, MS_BTN3, MS_BTN2,
                                         MS_BTN1, KC_NO,
@@ -728,7 +728,7 @@ void eeconfig_init_user(void) {
     user_config.vertical_scroll_arrows = false;     // False = Scroll events, True = up/down arrows.
     user_config.vertical_smooth = false;            // Notched scroll: works in games and every app.
     user_config.horizontal_smooth = false;
-    user_config.drag_scroll_mode = false;           // Hold to activate.
+    user_config.drag_scroll_mode = true;            // Press to toggle on/off.
     user_config.config_version = USER_CONFIG_VERSION;
     persist.user_config_raw = user_config.raw;
 

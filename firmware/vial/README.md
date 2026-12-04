@@ -39,7 +39,7 @@ To go back to stock, flash `firmwares/aplus.uf2` the same way.
 
 | | | | |
 |---|---|---|---|
-| Drag Scroll (hold, purple LED) | Mouse 4 (Back) | Mouse 3 (Middle) | Mouse 2 (Right) |
+| Drag Scroll (toggle, white LED) | Mouse 4 (Back) | Mouse 3 (Middle) | Mouse 2 (Right) |
 | Mouse 1 (Left) | | | — |
 | Left wheel press: — | | | Right wheel press: TG(2) (control layer) |
 | Left wheel turn: Vertical scroll | | | Right wheel turn: Volume |
@@ -127,7 +127,7 @@ In Vial, open the **Lighting** tab:
 - **Underglow Color** sets the colour of whatever the A+ is showing right now:
   - the active base layer (right-handed, or left-handed after Mirror),
   - the control layer, while it's on (press its wheel),
-  - the drag scroll colour, while you hold Drag Scroll (default purple),
+  - the drag scroll colour, while drag scroll is on (default white),
   - the gesture colour, while you hold the gesture key.
 - **Underglow Brightness** is one brightness for every colour (0 = off). The
   control layer's LED brightness button still steps 25/50/75/100%.
@@ -152,7 +152,7 @@ bigger storage area.
 - **Click lighting**, set with `ploopy-led click off|color|only|bright`
   (saved): nothing special, the click colour while a button is held, dark
   except while clicking, or full brightness while clicking. It lasts at least
-  150 ms. The click colour (default white) is set with Vial's colour picker
+  150 ms. The click colour (default orange) is set with Vial's colour picker
   in "only" mode, or `ploopy-led color <color> --slot click`.
 - **Computer locked:** `ploopy-led watch-lock` from
   [`tools/ploopy-led`](../../tools/ploopy-led/) turns them off on lock and
