@@ -156,8 +156,8 @@ control red, gesture yellow-orange). The short confirmation blink keeps its fixe
   150 ms. The click colour (default orange) is set with Vial's colour picker
   in "only" mode, or `ploopy-led color <color> --slot click`.
 - **Move lighting**, set with `ploopy-led move on|off` (saved, off by
-  default): the move colour (default orange) while the ball moves and for
-  1 s after it stops (`LED_MOVE_HOLD_MS`). In "only" click mode it lights the
+  default): the move colour (default orange) while the ball moves, out
+  0.1 s after it stops (`LED_MOVE_HOLD_MS`, against flicker). In "only" click mode it lights the
   dark LEDs. While it's on, Vial's colour picker sets the move colour;
   otherwise use `ploopy-led color <color> --slot move`.
 - **Computer locked:** `ploopy-led watch-lock` from

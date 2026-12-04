@@ -50,8 +50,8 @@ moves, with `move on`), or `current` (the active base layer, the default).
 quick click shows). It is saved. For `bright` to make a difference, set the normal brightness below
 100%.
 
-`move on` shows the move color (default orange) while the ball moves and for a
-second after it stops. In `click only` mode that lights the otherwise dark
+`move on` shows the move color (default orange) only while the ball
+moves; it goes out as soon as the ball stops. In `click only` mode that lights the otherwise dark
 LEDs; in the other modes it replaces the layer color while moving. Clicking,
 drag scroll and the gesture key still show their own colors. Saved; off by
 default.

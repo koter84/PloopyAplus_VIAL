@@ -126,9 +126,11 @@ enum {
 #define LED_CLICK_MIN_MS 150
 
 /* Move lighting ('ploopy-led move on'): the move colour shows while the ball
-   moves and this long after it stops. In "only on click" mode it also lights
-   the otherwise dark LEDs. */
-#define LED_MOVE_HOLD_MS 1000
+   moves. It goes out this long after the last movement report: short enough
+   to look instant, long enough not to flicker during a slow, steady move
+   (the sensor reports less often then). In "only on click" mode it also
+   lights the otherwise dark LEDs. */
+#define LED_MOVE_HOLD_MS 100
 
 /* Default hue/sat per slot. */
 static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
