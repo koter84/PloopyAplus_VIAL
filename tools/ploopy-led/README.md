@@ -22,6 +22,8 @@ ploopy-led timeout 30                    # LEDs dark after 30 idle minutes (0 = 
 ploopy-led off | on                      # what the screen lock does
 ploopy-led status
 ploopy-led version                       # firmware commit and date
+ploopy-led bootloader                    # restart the A+ into flash mode
+ploopy-led flash                         # flash firmwares/aplus_vial.uf2 (or give a .uf2)
 ```
 
 Colors can be a name (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`,
@@ -45,6 +47,12 @@ base layer, the default).
 `click` sets what the LEDs do while a button is held (at least 150 ms, so a
 quick click shows). It is saved. For `bright` to make a difference, set the normal brightness below
 100%.
+
+`flash` checks the file first, puts the A+ in flash mode by itself (or waits
+for you to do it with the button, on older firmware), copies the firmware,
+and shows the new version once the A+ is back. Don't unplug it while it runs:
+an interrupted flash leaves the A+ dead until you flash it again through the
+bootloader vias (see the main README).
 
 ## Examples
 

@@ -27,6 +27,8 @@ Examples:
   ploopy-led off | on                    same as the screen lock does
   ploopy-led status
   ploopy-led version                     firmware build date and git commit
+  ploopy-led bootloader                  restart the A+ into flash mode
+  ploopy-led flash [file.uf2]            flash firmware (default: this repo's build)
   ploopy-led watch-lock                  LEDs off while the session is locked
 """
 
@@ -35,6 +37,8 @@ import colorsys
 import glob
 import os
 import select
+import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -54,6 +58,7 @@ SUB_BLINK_STOP = 0x06
 SUB_CLICK = 0x07
 SUB_TIMEOUT = 0x08
 SUB_VERSION = 0x09
+SUB_BOOTLOADER = 0x0A
 
 # Vial's own lighting commands (the same ones its Lighting tab sends).
 LIGHTING_SET = 0x07
@@ -239,6 +244,106 @@ def version():
     return status
 
 
+UF2_MAGIC = (0x0A324655, 0x9E5D5157, 0x0AB16F30)
+RP2040_FAMILY = 0xE48BFF56
+DEFAULT_UF2 = os.path.join(os.path.dirname(os.path.realpath(__file__)),
+                           "..", "..", "firmwares", "aplus_vial.uf2")
+
+
+def check_uf2(path):
+    """Raise ValueError unless path is a complete RP2040 UF2 file."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if not data or len(data) % 512:
+        raise ValueError(f"{path}: not a UF2 file")
+    blocks = len(data) // 512
+    for i in range(blocks):
+        b = data[i * 512:(i + 1) * 512]
+        m0, m1, flags, addr, size, bno, nb, family = struct.unpack("<8I", b[:32])
+        if (m0, m1, struct.unpack("<I", b[508:])[0]) != UF2_MAGIC or bno != i or nb != blocks:
+            raise ValueError(f"{path}: damaged UF2 file (block {i})")
+        if flags & 0x2000 and family != RP2040_FAMILY:
+            raise ValueError(f"{path}: not RP2040 firmware")
+    return blocks
+
+
+def find_bootloader_drive():
+    """Mount point of the RP2040 bootloader drive (RPI-RP2), or None."""
+    try:
+        out = subprocess.run(["findmnt", "-nro", "TARGET", "-S", "LABEL=RPI-RP2"],
+                             capture_output=True, text=True, timeout=5).stdout.split("\n")[0]
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    candidates = [out] if out else []
+    user = os.environ.get("USER", "")
+    candidates += [f"/run/media/{user}/RPI-RP2", f"/media/{user}/RPI-RP2"]
+    for c in candidates:
+        if c and os.path.isfile(os.path.join(c, "INFO_UF2.TXT")):
+            return c
+    return None
+
+
+def bootloader():
+    """Ask every A+ to restart into its bootloader. Returns how many did."""
+    done = 0
+    for path in find_raw_hid():
+        try:
+            transfer(path, [CMD, SUB_BOOTLOADER, *b"BOOT"])
+            done += 1
+        except Unsupported:
+            print(f"{path}: this firmware can't do that yet; unplug the A+, hold the "
+                  "bottom-left button and plug it back in", file=sys.stderr)
+        except OSError as e:
+            print(e, file=sys.stderr)
+    return done
+
+
+def flash(uf2):
+    try:
+        blocks = check_uf2(uf2)
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    drive = find_bootloader_drive()
+    if not drive:
+        if find_raw_hid():
+            if not bootloader():
+                return 1
+            print("A+ restarting into flash mode ...", flush=True)
+        else:
+            print("Waiting for the A+ in flash mode: unplug it, hold the bottom-left "
+                  "button and plug it back in ...", flush=True)
+        deadline = time.monotonic() + 60
+        while not drive and time.monotonic() < deadline:
+            time.sleep(0.5)
+            drive = find_bootloader_drive()
+        if not drive:
+            print("No RPI-RP2 drive appeared. Is it mounted? (GNOME/KDE do that "
+                  "automatically; otherwise mount it yourself and run this again.)",
+                  file=sys.stderr)
+            return 1
+        time.sleep(1)  # Let the mount settle.
+    print(f"Flashing {os.path.basename(uf2)} ({blocks} blocks) to {drive}; "
+          "don't unplug the A+ ...", flush=True)
+    target = os.path.join(drive, os.path.basename(uf2))
+    with open(uf2, "rb") as src, open(target, "wb") as dst:
+        shutil.copyfileobj(src, dst)
+        dst.flush()
+        try:
+            os.fsync(dst.fileno())
+        except OSError:
+            pass  # The drive vanishes as soon as the A+ restarts.
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        if find_raw_hid():
+            time.sleep(1)
+            return version()
+    print("The A+ didn't come back within 30 s. If it stays dark, flash again "
+          "(see the README for recovery).", file=sys.stderr)
+    return 1
+
+
 def ms_arg(text):
     ms = int(text)
     if not 10 <= ms <= 2550:
@@ -282,6 +387,10 @@ def main():
     sub.add_parser("on", help="undo 'off'")
     sub.add_parser("status", help="show the LED state")
     sub.add_parser("version", help="show the firmware version")
+    sub.add_parser("bootloader", help="restart the A+ into flash mode (RPI-RP2 drive)")
+    f = sub.add_parser("flash", help="flash a firmware .uf2 file")
+    f.add_argument("uf2", nargs="?", default=os.path.normpath(DEFAULT_UF2),
+                   help="default: firmwares/aplus_vial.uf2 in this repository")
     sub.add_parser("watch-lock", help="LEDs off while the session is locked (runs until stopped)")
 
     a = p.parse_args()
@@ -320,6 +429,10 @@ def main():
         return send_all([CMD, SUB_LOCK, int(a.cmd == "off")])
     if a.cmd == "version":
         return version()
+    if a.cmd == "bootloader":
+        return 0 if bootloader() else 1
+    if a.cmd == "flash":
+        return flash(a.uf2)
     if a.cmd == "status":
         return status()
     if a.cmd == "watch-lock":

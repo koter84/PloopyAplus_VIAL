@@ -176,6 +176,7 @@ static const uint8_t led_slot_default[NUM_LED_SLOTS][2] = {
 #define APLUS_LED_CLICK_MODE    0x07
 #define APLUS_LED_IDLE_TIMEOUT  0x08
 #define APLUS_LED_VERSION       0x09
+#define APLUS_LED_BOOTLOADER    0x0A   /* ["BOOT"]: restart into the RP2040 bootloader. */
 #define APLUS_LED_SLOT_CURRENT  0xFF
 
  /* Persistent settings. See eeconfig_init_user() for default values. */
@@ -356,6 +357,17 @@ static void led_drag_task(void) {
     if (rgblight_get_layer_state(DRAG_LAYER_COLOUR) != is_drag_scroll) {
         rgblight_set_layer_state(DRAG_LAYER_COLOUR, is_drag_scroll);
         apply_led_config();
+    }
+}
+
+/* Bootloader request from the host tool: restart a moment after the reply
+   has gone out. */
+static bool     bootloader_pending = false;
+static uint32_t bootloader_timer   = 0;
+
+static void bootloader_task(void) {
+    if (bootloader_pending && timer_elapsed32(bootloader_timer) > 100) {
+        reset_keyboard();
     }
 }
 
@@ -1391,6 +1403,15 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
                     memcpy(&value_data[4], git, sizeof(git) < 26 ? sizeof(git) : 25);
                     return;
                 }
+                case APLUS_LED_BOOTLOADER:
+                    /* Needs the word "BOOT", so a stray report can't do it. */
+                    if( memcmp(value_data, "BOOT", 4) != 0 ) {
+                        *command_id = id_unhandled;
+                        return;
+                    }
+                    bootloader_pending = true;
+                    bootloader_timer   = timer_read32();
+                    return;
                 case APLUS_LED_BLINK_STOP:
                     if( led_blinking ) {
                         led_blinking = false;
@@ -1418,4 +1439,5 @@ void housekeeping_task_user(void) {
     led_blink_task();
     led_click_task();
     led_drag_task();
+    bootloader_task();
 }
